@@ -8,7 +8,7 @@
 import { RTH_CLOSE, RTH_OPEN, nyClock } from "@/lib/pilot/market";
 import { cached, yahooBars } from "@/lib/pilot/yahoo";
 import { INSTRUMENTS, STRATEGIES, runSession, toSessions, type DaySim, type StrategyConfig } from "@/lib/proving/engine";
-import { programByKey } from "@/lib/proving/firms";
+import { consistencyProfitCap, programByKey } from "@/lib/proving/firms";
 import { career, type CareerEvent } from "@/lib/proving/career";
 import { notify } from "./notify";
 import { readJson, updateJson, writeJson } from "./store";
@@ -78,7 +78,8 @@ export async function tick(now = Date.now()) {
     let days: DaySim[];
     try {
       const sessions = toSessions(await bars(spec.source, t.cfg.timeframe)).filter((s) => s.date >= t.startDate && s.rth.length);
-      days = sessions.map((s) => runSession(s, t.cfg, { partial: s.date === clock.date && clock.minute < RTH_CLOSE + 5 }));
+      const dailyProfitCap = consistencyProfitCap(t.cfg, program);
+      days = sessions.map((s) => runSession(s, t.cfg, { partial: s.date === clock.date && clock.minute < RTH_CLOSE + 5, dailyProfitCap }));
     } catch (e) {
       daemonState.lastError = e instanceof Error ? e.message : "Bars unavailable";
       continue;

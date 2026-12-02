@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Check, ChevronLeft, ChevronRight, Minus, Plus, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Minus, PlayCircle, Plus, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { STRATEGIES, defaultConfig, type Instrument, type StrategyConfig, type StrategyId } from "@/lib/proving/engine";
-import { DD_LABEL, FIRM_PROGRAMS, type FirmProgram } from "@/lib/proving/firms";
+import { DD_LABEL, FIRM_PROGRAMS, consistencyProfitCap, type FirmProgram } from "@/lib/proving/firms";
+import { useVisionStore } from "@/store/visionStore";
 import { StrategyGlyph } from "./glyphs";
 import { FIRM_ORDER, firmBrand } from "./firmBrand";
 
@@ -29,7 +31,13 @@ const daysAgo = (n: number) => {
  * away for anyone who wants it.
  */
 export function QuickStart({ onCreate, onClose, onAdvanced, preset }: { onCreate: (t: QuickStartInput) => void; onClose: () => void; onAdvanced: () => void; preset?: { strategy?: StrategyId; programKey?: string } }) {
+  const router = useRouter();
   const [step, setStep] = useState(preset?.programKey ? 2 : preset?.strategy ? 1 : 0);
+  const openManualBacktest = () => {
+    useVisionStore.getState().set({ mode: "backtest" });
+    onClose();
+    router.push("/app/vision");
+  };
   const [strategy, setStrategy] = useState<StrategyId>(preset?.strategy ?? "double-break-vwap");
   const firms = useMemo(() => {
     const names = [...new Set(FIRM_PROGRAMS.map((p) => p.firm))];
@@ -98,7 +106,34 @@ export function QuickStart({ onCreate, onClose, onAdvanced, preset }: { onCreate
 
         <div key={step} className="tp-step flex-1 overflow-y-auto px-6 pb-6 pt-4">
           {step === 0 && (
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="space-y-3">
+              {/* Manual TradingView / TradeZella-style Bar Replay Backtester */}
+              <button
+                type="button"
+                onClick={openManualBacktest}
+                className="group flex w-full items-center gap-3.5 rounded-[20px] border border-tp-blue/30 bg-gradient-to-r from-tp-blue/[0.14] via-tp-blue/[0.06] to-transparent p-4 text-left transition duration-300 hover:border-tp-blue/50 hover:from-tp-blue/[0.2] active:scale-[0.99]"
+              >
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-tp-blue/20 text-tp-blue ring-1 ring-tp-blue/30">
+                  <PlayCircle className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-[15.5px] font-semibold text-white">Manual Backtest & Bar Replay</p>
+                    <span className="rounded-full bg-tp-blue/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-tp-blue">
+                      TradingView / TradeZella style
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-zinc-400">
+                    Hand-trade candle by candle with Buy/Sell, stops, targets, prop rules & session drills.
+                  </p>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-tp-blue transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </button>
+
+              <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-[0.09em] text-zinc-500">
+                Or run an automated rule-based strategy
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2">
               {STRATEGY_ORDER.map((id) => (
                 <button
                   key={id}
@@ -120,6 +155,7 @@ export function QuickStart({ onCreate, onClose, onAdvanced, preset }: { onCreate
                   {strategy === id && <Check className="absolute right-4 top-4 h-5 w-5 text-tp-green" />}
                 </button>
               ))}
+              </div>
             </div>
           )}
 
@@ -206,17 +242,44 @@ export function QuickStart({ onCreate, onClose, onAdvanced, preset }: { onCreate
                     </button>
                   </div>
                 </Row>
-                <Row label="Start" hint={replay ? "Replays about 30 past sessions first, then trades every new one" : "Trades from today's session on"}>
-                  <Toggle on={replay} onChange={setReplay} label={replay ? "Replay first" : "Today"} />
+                <Row
+                  label="Start from"
+                  hint={replay ? "Simulates the last ~30 sessions now, then continues live" : "Starts fresh from today's session with no past trades"}
+                >
+                  <Segmented
+                    value={replay ? "replay" : "today"}
+                    options={[
+                      { v: "replay", label: "Past 30d" },
+                      { v: "today", label: "Today" },
+                    ]}
+                    onChange={(v) => setReplay(v === "replay")}
+                    compact
+                  />
                 </Row>
               </div>
+
+              {program.consistencyPct < 100 && (
+                <div className="flex items-center gap-2 rounded-2xl border border-tp-green/20 bg-tp-green/[0.07] px-3.5 py-2.5 text-[12.5px] text-zinc-200">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-tp-green" />
+                  <span>
+                    Consistency Guard active — auto-caps daily profit at{" "}
+                    <b className="font-mono text-tp-green">≤ {usd(consistencyProfitCap({ respectConsistency: true }, program))}/day</b>{" "}
+                    for {program.firm}&apos;s {program.consistencyPct}% rule.
+                  </span>
+                </div>
+              )}
 
               <button onClick={start} className="w-full rounded-2xl bg-tp-green py-4 text-[17px] font-semibold text-black shadow-[0_18px_40px_-16px_rgb(var(--tp-green))] transition active:scale-[0.99]">
                 Start test
               </button>
-              <button onClick={onAdvanced} className="mx-auto flex items-center gap-1.5 text-[14px] font-medium text-tp-blue hover:underline">
-                <SlidersHorizontal className="h-4 w-4" /> Fine-tune every rule
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                <button onClick={onAdvanced} className="flex items-center gap-1.5 text-[13.5px] font-medium text-tp-blue hover:underline">
+                  <SlidersHorizontal className="h-4 w-4" /> Fine-tune every rule
+                </button>
+                <button onClick={openManualBacktest} className="flex items-center gap-1.5 text-[13.5px] font-medium text-zinc-300 hover:text-white hover:underline">
+                  <PlayCircle className="h-4 w-4 text-tp-blue" /> Manual Bar Replay instead
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -265,21 +328,10 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   );
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button onClick={() => onChange(!on)} className="flex items-center gap-2.5 text-[14px] text-zinc-300" aria-pressed={on}>
-      {label}
-      <span className={clsx("relative block h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-300", on ? "bg-tp-green" : "bg-white/[0.16]")}>
-        <span className={clsx("absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-spring", on ? "translate-x-[22px]" : "translate-x-[2px]")} />
-      </span>
-    </button>
-  );
-}
-
 export function Segmented<T extends string | number>({ label, value, options, onChange, compact }: { label?: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; compact?: boolean }) {
   const i = Math.max(0, options.findIndex((o) => o.v === value));
   return (
-    <div>
+    <div className={compact ? "shrink-0" : undefined}>
       {label && <p className="mb-2 px-1 text-[13px] text-zinc-400">{label}</p>}
       <div className={clsx("relative grid rounded-[12px] bg-white/[0.07] p-[3px]", compact ? "min-w-[140px]" : "")} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         <span
@@ -288,7 +340,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
           style={{ left: 3, width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${i * 100}%)` }}
         />
         {options.map((o) => (
-          <button key={String(o.v)} onClick={() => onChange(o.v)} className={clsx("relative rounded-[9px] px-3 py-1.5 text-[13.5px] font-semibold transition-colors", o.v === value ? "text-white" : "text-zinc-400 hover:text-zinc-200")}>
+          <button key={String(o.v)} onClick={() => onChange(o.v)} className={clsx("relative whitespace-nowrap rounded-[9px] px-3 py-1.5 text-[13.5px] font-semibold transition-colors", o.v === value ? "text-white" : "text-zinc-400 hover:text-zinc-200")}>
             {o.label}
           </button>
         ))}

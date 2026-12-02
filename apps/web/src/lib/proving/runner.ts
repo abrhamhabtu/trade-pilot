@@ -7,7 +7,7 @@ import type { Bar } from "@/lib/pilot/market";
 import { RTH_CLOSE, nyClock, rootSymbol } from "@/lib/pilot/market";
 import type { TvSignal } from "@/lib/pilot/session";
 import { INSTRUMENTS, runSession, toSessions, type DaySim, type Session, type Timeframe } from "./engine";
-import { evaluate, programByKey } from "./firms";
+import { consistencyProfitCap, evaluate, programByKey } from "./firms";
 import { career } from "./career";
 import type { ProvingTest } from "@/store/provingStore";
 
@@ -63,13 +63,15 @@ export function signalsFor(t: ProvingTest, signals: TvSignal[]) {
 export function advance(t: ProvingTest, sessions: Session[], signals: TvSignal[], now = Date.now()): DaySim[] {
   const clock = nyClock(now);
   const sig = t.cfg.strategy === "tv-signals" ? signalsFor(t, signals) : undefined;
+  const program = programByKey(t.programKey);
+  const dailyProfitCap = consistencyProfitCap(t.cfg, program);
   const out: DaySim[] = [];
   for (const s of sessions) {
     if (s.date < t.startDate || !s.rth.length) continue;
     const stored = t.days[s.date];
     const live = s.date === clock.date && clock.minute < RTH_CLOSE + 5;
     if (stored && !stored.partial && !live) continue;
-    out.push(runSession(s, t.cfg, { partial: live, signals: sig }));
+    out.push(runSession(s, t.cfg, { partial: live, signals: sig, dailyProfitCap }));
   }
   return out;
 }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { ColorType, CrosshairMode, LineStyle, createChart, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { Bar } from "@/lib/pilot/market";
+import { RTH_OPEN, sessionOf } from "@/lib/pilot/market";
+import { computeVwapDbSuite, type DbSuiteVersion } from "@/lib/vision/vwapDbSuite";
 import { READERS, infoOf, type Scan, type Setup } from "@/lib/vision/analyze";
 import { PRESETS, layers, type ChartView } from "@/lib/vision/chartView";
 import { HARD, place, stack, textWidth, type Label, type Obstacle, type Placed } from "@/lib/vision/layout";
@@ -24,6 +26,35 @@ export interface Phase {
   projection: boolean;
   /** Where the reveal is: the callouts show while marking and planning, then step aside. */
   step?: "scanning" | "marking" | "planning" | "done";
+}
+
+export interface CustomLevel {
+  id: string;
+  price: number;
+  label: string;
+  color?: string;
+}
+
+export interface ChartOverlays {
+  vwap?: boolean;
+  /** Overnight VWAP (18:00–09:30 ET), frozen at NY open (purple). */
+  onVwap?: boolean;
+  /** Full VWAP Double Break Suite (DB, DB2, $325 cap, 2R TP/SL boxes, ✓, re-entry). */
+  vwapDb?: boolean;
+  /** Which tuned version of the VWAP DB Suite to render (v3 Sniper default). */
+  vwapDbVersion?: DbSuiteVersion;
+  sr?: boolean;
+  orb?: boolean;
+  /** Opening range window in minutes (default 30 for 09:30–10:00 ET). */
+  orbMinutes?: 15 | 30;
+  /** Buy-side & sell-side liquidity zones from untested swing highs/lows. */
+  liquidity?: boolean;
+  /** Unfilled 3-candle Fair Value Gaps (FVG). */
+  fvg?: boolean;
+  /** Moving average lengths to plot (e.g. [9, 20, 50, 200]). */
+  emas?: number[];
+  customLevels?: CustomLevel[];
+  drawMode?: boolean;
 }
 
 /** A finished historical trade, drawn as entry, exit and its risk and reward boxes. */
@@ -97,6 +128,8 @@ export function VisionChart({
   onPromote,
   riskNote,
   news = [],
+  overlays,
+  onAddLevel,
 }: {
   bars: Bar[];
   sym: VisionSymbol;
@@ -119,14 +152,25 @@ export function VisionChart({
   riskNote?: string;
   /** Today's scheduled news: a dashed line at its bar, a tag along the top. */
   news?: { t: number; label: string; high: boolean }[];
+  /** Trader-toggled indicator overlays (VWAP, S/R, ORB, custom drawn levels). */
+  overlays?: ChartOverlays;
+  /** Called when drawMode is enabled and the user clicks a price on the chart. */
+  onAddLevel?: (price: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const emaLine = useRef<ISeriesApi<"Line"> | null>(null);
   const vwapLine = useRef<ISeriesApi<"Line"> | null>(null);
+  const onVwapLine = useRef<ISeriesApi<"Line"> | null>(null);
   const volume = useRef<ISeriesApi<"Histogram"> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
+  const overlayLines = useRef<IPriceLine[]>([]);
+  const maSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
+  const drawModeRef = useRef(false);
+  const onAddLevelRef = useRef(onAddLevel);
+  drawModeRef.current = Boolean(overlays?.drawMode);
+  onAddLevelRef.current = onAddLevel;
   const shape = useRef({ n: 0, first: 0, last: 0, sig: "" });
   const [geo, setGeo] = useState<Geo | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -166,7 +210,7 @@ export function VisionChart({
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "rgba(235,235,245,0.45)", fontSize: 11, fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" },
       grid: { vertLines: { color: "rgba(255,255,255,0.03)" }, horzLines: { color: "rgba(255,255,255,0.03)" } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.26 } },
-      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 24, barSpacing: 9 },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 16, barSpacing: 9, shiftVisibleRangeOnNewBar: true },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "rgba(255,138,61,0.3)", labelBackgroundColor: "#2A2A2E" }, horzLine: { color: "rgba(255,138,61,0.3)", labelBackgroundColor: "#2A2A2E" } },
     });
     candles.current = c.addCandlestickSeries({ upColor: ORANGE, downColor: DOWN, borderVisible: false, wickUpColor: "rgba(255,138,61,0.75)", wickDownColor: "rgba(140,146,160,0.7)", priceLineColor: ORANGE, priceLineStyle: LineStyle.Dashed });
@@ -213,18 +257,31 @@ export function VisionChart({
     let updated = false;
     if (same && shape.current.n) {
       try {
+        const prevRange = c.timeScale().getVisibleLogicalRange();
         candles.current.update(candle(bars[bars.length - 1]));
         volume.current.update(vol(bars[bars.length - 1], bars.length - 1));
+        // If the viewport was following the live edge (or drifted off), smoothly keep the latest candle framed
+        if (prevRange && (prevRange.to >= shape.current.n - 6 || prevRange.from >= bars.length - 4)) {
+          const span = Math.max(40, Math.min(130, Math.round(prevRange.to - prevRange.from)));
+          const rightPad = Math.max(10, Math.min(22, Math.round(span * 0.18)));
+          c.timeScale().setVisibleLogicalRange({
+            from: Math.max(0, bars.length - (span - rightPad)),
+            to: bars.length + rightPad,
+          });
+        }
         updated = true;
       } catch {
         updated = false;
       }
     }
     if (!updated) {
-      const fresh = shape.current.first !== bars[0].t || shape.current.sig !== sig || bars.length < shape.current.n;
+      const jumped = shape.current.n === 0 || shape.current.first !== bars[0].t || shape.current.sig !== sig || Math.abs(bars.length - shape.current.n) > 1;
       candles.current.setData(bars.map(candle));
       volume.current.setData(bars.map(vol));
-      if (fresh) c.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 90), to: bars.length + 24 });
+      if (jumped) {
+        const rightPad = bars.length < 70 ? Math.min(12, Math.max(4, Math.round(bars.length * 0.16))) : 16;
+        c.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 84), to: bars.length + rightPad });
+      }
     }
     shape.current = { n: bars.length, first: bars[0].t, last: lastT, sig };
     candles.current.applyOptions({ priceFormat: { type: "price", precision: sym.decimals, minMove: sym.tick } });
@@ -241,15 +298,238 @@ export function VisionChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setup?.id, planShown, full, lit]);
 
-  // ── EMA or VWAP, whichever the strategy reads ──
+  // ── EMA or VWAP (plus explicit trader-toggled session VWAP) ──
+  const forceVwap = overlays?.vwap === true;
+  const hideVwap = overlays?.vwap === false;
   useEffect(() => {
-    if (!emaLine.current || !vwapLine.current || !scan || !bars.length) return;
-    const n = Math.min(bars.length, scan.ema.length);
+    if (!emaLine.current || !vwapLine.current || !bars.length) return;
     const at = (i: number) => (bars[i].t + shift) as UTCTimestamp;
+    if (forceVwap) {
+      // Session-anchored RTH VWAP computed directly from bars so it works even with Vision hints off
+      let pv = 0;
+      let vol = 0;
+      let curSess = "";
+      const pts: { time: UTCTimestamp; value: number }[] = [];
+      for (let i = 0; i < bars.length; i++) {
+        const b = bars[i];
+        const s = sessionOf(b.t);
+        const key = sym.kind === "futures" ? `${s.date}:${s.minute >= RTH_OPEN ? "rth" : "on"}` : s.date;
+        if (key !== curSess) {
+          curSess = key;
+          pv = 0;
+          vol = 0;
+        }
+        pv += ((b.h + b.l + b.c) / 3) * (b.v || 1);
+        vol += b.v || 1;
+        pts.push({ time: at(i), value: pv / vol });
+      }
+      vwapLine.current.setData(pts);
+      emaLine.current.setData([]);
+      return;
+    }
+    if (hideVwap) {
+      vwapLine.current.setData([]);
+      if (scan) {
+        const n = Math.min(bars.length, scan.ema.length);
+        emaLine.current.setData(useVwap ? [] : scan.ema.slice(0, n).map((v, i) => ({ time: at(i), value: v })));
+      } else {
+        emaLine.current.setData([]);
+      }
+      return;
+    }
+    if (!scan) {
+      vwapLine.current.setData([]);
+      emaLine.current.setData([]);
+      return;
+    }
+    const n = Math.min(bars.length, scan.ema.length);
     emaLine.current.setData(useVwap ? [] : scan.ema.slice(0, n).map((v, i) => ({ time: at(i), value: v })));
     vwapLine.current.setData(useVwap ? scan.vwap.slice(0, n).map((v, i) => (Number.isFinite(v) ? { time: at(i), value: v } : { time: at(i) })) : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan, shift, useVwap]);
+  }, [scan, shift, useVwap, forceVwap, hideVwap, bars, sym.kind]);
+
+  // ── Trader-toggled S/R, ORB (15m Opening Range), and Custom Drawn S/R lines ──
+  useEffect(() => {
+    const cs = candles.current;
+    if (!cs) return;
+    overlayLines.current.forEach((l) => {
+      try {
+        cs.removePriceLine(l);
+      } catch {
+        // ignore
+      }
+    });
+    overlayLines.current = [];
+    if (!bars.length || !overlays) return;
+
+    const add = (price: number, color: string, title: string, style: LineStyle, width: 1 | 2 = 1) => {
+      overlayLines.current.push(
+        cs.createPriceLine({ price, color, lineWidth: width, lineStyle: style, axisLabelVisible: true, title }),
+      );
+    };
+
+    const lastBar = bars[bars.length - 1];
+    const curS = sessionOf(lastBar.t);
+
+    // 1 · Key Support & Resistance (PDH/PDL, ONH/ONL, plus recent Swing High/Low)
+    if (overlays.sr) {
+      let pdh = -Infinity;
+      let pdl = Infinity;
+      let onh = -Infinity;
+      let onl = Infinity;
+      let prevDate = "";
+      for (let i = bars.length - 1; i >= 0; i--) {
+        const b = bars[i];
+        const s = sessionOf(b.t);
+        if (s.date === curS.date && s.minute < RTH_OPEN) {
+          onh = Math.max(onh, b.h);
+          onl = Math.min(onl, b.l);
+        } else if (s.date < curS.date) {
+          if (!prevDate) prevDate = s.date;
+          if (s.date === prevDate && s.minute >= RTH_OPEN) {
+            pdh = Math.max(pdh, b.h);
+            pdl = Math.min(pdl, b.l);
+          } else if (s.date < prevDate) {
+            break;
+          }
+        }
+      }
+      if (Number.isFinite(pdh)) add(pdh, "rgba(255, 214, 10, 0.65)", "PDH", LineStyle.Dashed, 1);
+      if (Number.isFinite(pdl)) add(pdl, "rgba(255, 214, 10, 0.65)", "PDL", LineStyle.Dashed, 1);
+      if (Number.isFinite(onh)) add(onh, "rgba(191, 90, 242, 0.65)", "ONH", LineStyle.Dashed, 1);
+      if (Number.isFinite(onl)) add(onl, "rgba(191, 90, 242, 0.65)", "ONL", LineStyle.Dashed, 1);
+
+      // Auto swing resistance & support from recent 80 bars
+      const slice = bars.slice(Math.max(0, bars.length - 80));
+      if (slice.length >= 10) {
+        let swingHi = -Infinity;
+        let swingLo = Infinity;
+        for (let i = 2; i < slice.length - 2; i++) {
+          const h = slice[i].h;
+          const l = slice[i].l;
+          if (h >= slice[i - 1].h && h >= slice[i - 2].h && h >= slice[i + 1].h && h >= slice[i + 2].h) {
+            if (h > lastBar.c && (swingHi === -Infinity || h < swingHi)) swingHi = h;
+          }
+          if (l <= slice[i - 1].l && l <= slice[i - 2].l && l <= slice[i + 1].l && l <= slice[i + 2].l) {
+            if (l < lastBar.c && (swingLo === Infinity || l > swingLo)) swingLo = l;
+          }
+        }
+        if (Number.isFinite(swingHi)) add(swingHi, "rgba(255, 90, 78, 0.55)", "RES", LineStyle.Dotted, 1);
+        if (Number.isFinite(swingLo)) add(swingLo, "rgba(48, 209, 88, 0.55)", "SUP", LineStyle.Dotted, 1);
+      }
+    }
+
+    // 3 · User-drawn custom horizontal S/R lines
+    for (const lvl of overlays.customLevels ?? []) {
+      add(lvl.price, lvl.color ?? "#5AC8FA", lvl.label, LineStyle.Solid, 2);
+    }
+  }, [bars, overlays, sym.kind]);
+
+  // ── Overnight VWAP (18:00–09:30 ET, frozen at 09:30 NY open, purple) ──
+  const showOnVwap = Boolean(overlays?.onVwap);
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    if (!showOnVwap || !bars.length) {
+      if (onVwapLine.current) {
+        try {
+          c.removeSeries(onVwapLine.current);
+        } catch {
+          // ignore
+        }
+        onVwapLine.current = null;
+      }
+      return;
+    }
+    if (!onVwapLine.current) {
+      onVwapLine.current = c.addLineSeries({
+        color: "#a855f7",
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+    }
+    const res = computeVwapDbSuite(bars, { symbolId: sym.id, tick: sym.tick, orMinutes: overlays?.orbMinutes ?? 15 });
+    const at = (i: number) => (bars[i].t + shift) as UTCTimestamp;
+    onVwapLine.current.setData(
+      res.onVwap.map((v, i) => (Number.isFinite(v) ? { time: at(i), value: v } : { time: at(i) })),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showOnVwap, bars, shift, sym.id, sym.tick]);
+
+  // ── Trader-toggled Moving Averages (EMA 9, EMA 20, EMA 50, SMA 200) ──
+  const emaKey = (overlays?.emas ?? []).join(",");
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    const active = new Set(overlays?.emas ?? []);
+    const colors: Record<number, string> = { 9: "#22d3ee", 20: "#facc15", 50: "#a78bfa", 200: "#f472b6" };
+
+    // Remove disabled series
+    for (const [len, s] of maSeries.current.entries()) {
+      if (!active.has(len)) {
+        try {
+          c.removeSeries(s);
+        } catch {
+          // ignore
+        }
+        maSeries.current.delete(len);
+      }
+    }
+
+    if (!bars.length || !active.size) return;
+    const at = (i: number) => (bars[i].t + shift) as UTCTimestamp;
+
+    for (const len of active) {
+      let series = maSeries.current.get(len);
+      if (!series) {
+        series = c.addLineSeries({
+          color: colors[len] ?? "#94a3b8",
+          lineWidth: len === 200 ? 2 : 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        maSeries.current.set(len, series);
+      }
+      const data: { time: UTCTimestamp; value: number }[] = [];
+      if (len >= 200) {
+        // SMA 200
+        let sum = 0;
+        for (let i = 0; i < bars.length; i++) {
+          sum += bars[i].c;
+          if (i >= len) sum -= bars[i - len].c;
+          if (i >= len - 1) data.push({ time: at(i), value: sum / len });
+        }
+      } else {
+        // EMA
+        const k = 2 / (len + 1);
+        let ema = bars[0].c;
+        for (let i = 0; i < bars.length; i++) {
+          ema = i === 0 ? bars[i].c : bars[i].c * k + ema * (1 - k);
+          if (i >= len - 1) data.push({ time: at(i), value: ema });
+        }
+      }
+      series.setData(data);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bars, shift, emaKey]);
+
+  // ── Click-to-draw custom S/R line when drawMode is active ──
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    const handler = (param: { point?: { x: number; y: number } }) => {
+      if (!drawModeRef.current || !onAddLevelRef.current || !param.point || !candles.current) return;
+      const px = candles.current.coordinateToPrice(param.point.y);
+      if (px == null || !Number.isFinite(px)) return;
+      const snapped = Math.round(px / sym.tick) * sym.tick;
+      onAddLevelRef.current(snapped);
+    };
+    c.subscribeClick(handler);
+    return () => c.unsubscribeClick(handler);
+  }, [sym.tick]);
 
   // ── Entry, target and stop: one line each, labelled on the price axis, where the library stacks them clear of the candles ──
   const planLines = layers(view).planLines;
@@ -298,10 +578,13 @@ export function VisionChart({
     if (!c || !setup || review) return;
     const last = bars.length - 1;
     if (last - setup.index > 70) return;
+    const lastIdx = bars.length - 1;
+    const safeIdx = Math.min(lastIdx, Math.max(0, setup.index));
+    const safeRef = Math.min(lastIdx, Math.max(0, Math.min(setup.levelIndex, setup.sweepIndex)));
     const horizon = Math.max(10, Math.min(24, setup.history.medianBarsToTarget ?? 16));
-    const from = Math.max(0, Math.min(setup.levelIndex, setup.sweepIndex) - 40);
-    const to = Math.max(last + 10, setup.index + horizon + 8);
-    c.timeScale().setVisibleLogicalRange({ from: Math.min(from, to - 80), to });
+    const to = Math.min(bars.length + 18, Math.max(lastIdx + 12, safeIdx + horizon + 8));
+    const from = Math.max(0, Math.min(safeRef - 40, to - 84, Math.max(0, lastIdx - 30)));
+    c.timeScale().setVisibleLogicalRange({ from, to });
     requestAnimationFrame(measure);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setup?.id]);
@@ -333,7 +616,7 @@ export function VisionChart({
       )}
       {label && <span data-ov="mode-label" className="pointer-events-none absolute bottom-[34px] left-14 z-10 rounded-full bg-[#FF8A3D]/15 px-2.5 py-0.5 text-[11px] font-bold tracking-[0.08em] text-[#FFB27D] ring-1 ring-[#FF8A3D]/30">{label}</span>}
       <div ref={box} className="absolute inset-0" />
-      {geo && bars.length > 0 && <Overlay geo={geo} bars={bars} scan={scan} setup={setup} full={full} phase={phase} position={position} closed={closed ?? null} fmt={fmt} view={view} levels={levels} sessions={sym.kind === "futures" && layers(view).sessions} modeLabel={!!label} others={others} onPromote={onPromote} riskNote={riskNote} news={news} />}
+      {geo && bars.length > 0 && <Overlay geo={geo} bars={bars} sym={sym} scan={scan} setup={setup} full={full} phase={phase} position={position} closed={closed ?? null} fmt={fmt} view={view} levels={levels} sessions={sym.kind === "futures" && layers(view).sessions} modeLabel={!!label} others={others} onPromote={onPromote} riskNote={riskNote} news={news} overlays={overlays} />}
       {geo && bars.length > 0 && review && <ReviewOverlay geo={geo} bars={bars} r={review} fmt={fmt} />}
     </div>
   );
@@ -361,6 +644,7 @@ const SHADE = { asia: "rgba(120,170,255,0.045)", london: "rgba(190,140,255,0.04)
 function Overlay({
   geo,
   bars,
+  sym,
   scan,
   setup,
   full,
@@ -376,9 +660,11 @@ function Overlay({
   onPromote,
   riskNote,
   news,
+  overlays,
 }: {
   geo: Geo;
   bars: Bar[];
+  sym: VisionSymbol;
   scan: Scan | null;
   setup: Scan["setup"];
   full: boolean;
@@ -394,11 +680,115 @@ function Overlay({
   onPromote?: (s: Setup) => void;
   riskNote?: string;
   news: { t: number; label: string; high: boolean }[];
+  overlays?: ChartOverlays;
 }) {
   const { w, h, plotW, x, y, bar } = geo;
   const L = layers(view);
   const s = setup;
   const volTop = h * 0.83;
+
+  // Per-session gold ORB bands (scoped strictly to each RTH day, matching TradingView style)
+  const orbBands = useMemo(() => {
+    if (!overlays?.orb || !bars.length) return [];
+    const orbWin = overlays.orbMinutes ?? 30;
+    const byDay = new Map<string, { firstOrb: number; lastBar: number; hi: number; lo: number }>();
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const st = sessionOf(b.t);
+      if (st.minute < RTH_OPEN || st.minute >= 960) continue;
+      let rec = byDay.get(st.date);
+      if (!rec) {
+        rec = { firstOrb: -1, lastBar: i, hi: -Infinity, lo: Infinity };
+        byDay.set(st.date, rec);
+      }
+      rec.lastBar = i;
+      if (st.minute < RTH_OPEN + orbWin) {
+        if (rec.firstOrb < 0) rec.firstOrb = i;
+        rec.hi = Math.max(rec.hi, b.h);
+        rec.lo = Math.min(rec.lo, b.l);
+      }
+    }
+    const out: { date: string; from: number; to: number; hi: number; lo: number }[] = [];
+    for (const [date, rec] of byDay) {
+      if (rec.firstOrb >= 0 && Number.isFinite(rec.hi) && Number.isFinite(rec.lo) && rec.hi > rec.lo) {
+        out.push({ date, from: rec.firstOrb, to: rec.lastBar, hi: rec.hi, lo: rec.lo });
+      }
+    }
+    return out;
+  }, [overlays?.orb, overlays?.orbMinutes, bars]);
+
+  // Full VWAP Double Break Suite (v1 Original, v2 Trend Pro, or v3 High-WR Sniper)
+  const dbSuite = useMemo(() => {
+    if (!overlays?.vwapDb || bars.length < 10) return null;
+    return computeVwapDbSuite(bars, {
+      symbolId: sym.id,
+      tick: sym.tick,
+      version: overlays.vwapDbVersion ?? "v3",
+      orMinutes: overlays.orbMinutes ?? 15,
+      maxLossDollars: 325,
+      stopBufferPts: 1.0,
+      allowRecovery: true,
+    });
+  }, [overlays?.vwapDb, overlays?.vwapDbVersion, overlays?.orbMinutes, bars, sym.id, sym.tick]);
+
+  // Unfilled 3-candle Fair Value Gaps (FVG) in the recent 120 bars
+  const fvgZones = useMemo(() => {
+    if (!overlays?.fvg || bars.length < 10) return [];
+    const start = Math.max(2, bars.length - 120);
+    const out: { from: number; top: number; bot: number; bull: boolean }[] = [];
+    for (let i = start; i < bars.length; i++) {
+      const a = bars[i - 2];
+      const c = bars[i];
+      // Bullish FVG: bar[i].low > bar[i-2].high
+      if (c.l > a.h + sym.tick * 4) {
+        let filled = false;
+        for (let k = i + 1; k < bars.length; k++) {
+          if (bars[k].l <= a.h) { filled = true; break; }
+        }
+        if (!filled) out.push({ from: i - 1, top: c.l, bot: a.h, bull: true });
+      }
+      // Bearish FVG: bar[i].high < bar[i-2].low
+      if (c.h < a.l - sym.tick * 4) {
+        let filled = false;
+        for (let k = i + 1; k < bars.length; k++) {
+          if (bars[k].h >= a.l) { filled = true; break; }
+        }
+        if (!filled) out.push({ from: i - 1, top: a.l, bot: c.h, bull: false });
+      }
+    }
+    return out.slice(-8);
+  }, [overlays?.fvg, bars, sym.tick]);
+
+  // Buy-side & Sell-side Liquidity Zones (untested swing highs/lows)
+  const liqZones = useMemo(() => {
+    if (!overlays?.liquidity || bars.length < 20) return [];
+    const lastBar = bars[bars.length - 1];
+    const startIdx = Math.max(2, bars.length - 120);
+    const out: { from: number; top: number; bot: number; side: "bsl" | "ssl" }[] = [];
+    let bestHigh: { from: number; px: number; body: number } | null = null;
+    let bestLow: { from: number; px: number; body: number } | null = null;
+    for (let i = startIdx; i < bars.length - 3; i++) {
+      const b = bars[i];
+      if (b.h >= bars[i - 1].h && b.h >= bars[i - 2].h && b.h >= bars[i + 1].h && b.h >= bars[i + 2].h) {
+        // Untested above current price
+        let swept = false;
+        for (let k = i + 1; k < bars.length; k++) if (bars[k].h > b.h) { swept = true; break; }
+        if (!swept && b.h > lastBar.c && (!bestHigh || b.h < bestHigh.px)) {
+          bestHigh = { from: i, px: b.h, body: Math.max(b.o, b.c) };
+        }
+      }
+      if (b.l <= bars[i - 1].l && b.l <= bars[i - 2].l && b.l <= bars[i + 1].l && b.l <= bars[i + 2].l) {
+        let swept = false;
+        for (let k = i + 1; k < bars.length; k++) if (bars[k].l < b.l) { swept = true; break; }
+        if (!swept && b.l < lastBar.c && (!bestLow || b.l > bestLow.px)) {
+          bestLow = { from: i, px: b.l, body: Math.min(b.o, b.c) };
+        }
+      }
+    }
+    if (bestHigh) out.push({ from: bestHigh.from, top: bestHigh.px, bot: bestHigh.body, side: "bsl" });
+    if (bestLow) out.push({ from: bestLow.from, top: bestLow.body, bot: bestLow.px, side: "ssl" });
+    return out;
+  }, [overlays?.liquidity, bars]);
   const volBottom = h - 28;
   const gutterX = plotW - GUTTER;
   const show = !!s && (phase.projection || s.outcome !== "open");
@@ -639,6 +1029,153 @@ function Overlay({
           if (x0 == null || x1 == null || x1 < 0 || x0 > plotW) return null;
           return <rect key={`${r.shade}-${r.from}`} x={x0 - bar / 2} y={0} width={Math.max(0, x1 - x0 + bar)} height={volBottom} fill={SHADE[r.shade]} />;
         })}
+
+        {/* Per-session sleek gold ORB lines (scoped cleanly to each trading day) */}
+        {orbBands.map((b, idx) => {
+          const rawX0 = x(b.from);
+          const rawX1 = x(b.to);
+          const yHi = y(b.hi);
+          const yLo = y(b.lo);
+          if (rawX0 == null || rawX1 == null || yHi == null || yLo == null) return null;
+          const x0 = Math.max(0, rawX0 - bar / 2);
+          const x1 = Math.min(plotW, rawX1 + bar / 2);
+          if (x1 <= 0 || x0 >= plotW || x1 <= x0) return null;
+          const isLatest = idx === orbBands.length - 1;
+          return (
+            <g key={`orb-${b.date}`}>
+              <rect x={x0} y={Math.min(yHi, yLo)} width={x1 - x0} height={Math.abs(yLo - yHi)} fill="rgba(250, 204, 21, 0.04)" />
+              <line x1={x0} x2={x1} y1={Math.round(yHi) + 0.5} y2={Math.round(yHi) + 0.5} stroke="#facc15" strokeOpacity={isLatest ? 0.9 : 0.72} strokeWidth={1.5} />
+              <line x1={x0} x2={x1} y1={Math.round(yLo) + 0.5} y2={Math.round(yLo) + 0.5} stroke="#facc15" strokeOpacity={isLatest ? 0.9 : 0.72} strokeWidth={1.5} />
+            </g>
+          );
+        })}
+
+        {/* Liquidity Zones (BSL / SSL) */}
+        {liqZones.map((lz) => {
+          const rawX0 = x(lz.from);
+          const yTop = y(lz.top);
+          const yBot = y(lz.bot);
+          if (rawX0 == null || yTop == null || yBot == null) return null;
+          const x0 = Math.max(0, rawX0);
+          if (x0 >= plotW) return null;
+          const hBox = Math.max(6, Math.abs(yBot - yTop));
+          const y0 = Math.min(yTop, yBot);
+          const isBsl = lz.side === "bsl";
+          return (
+            <g key={`liq-${lz.side}-${lz.from}`}>
+              <rect x={x0} y={y0} width={plotW - x0} height={hBox} fill={isBsl ? "rgba(244, 63, 94, 0.12)" : "rgba(34, 197, 94, 0.12)"} />
+              <line x1={x0} x2={plotW} y1={y0} y2={y0} stroke={isBsl ? "rgba(244, 63, 94, 0.55)" : "rgba(34, 197, 94, 0.55)"} strokeDasharray="3 3" strokeWidth={1} />
+              <text x={plotW - 6} y={y0 + hBox / 2 + 3.5} textAnchor="end" fontSize="9.5" fontWeight="700" fontFamily="ui-monospace, monospace" fill={isBsl ? "#fda4af" : "#86efac"}>
+                {isBsl ? "BSL" : "SSL"}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Fair Value Gaps (FVG) */}
+        {fvgZones.map((f) => {
+          const rawX0 = x(f.from);
+          const yTop = y(f.top);
+          const yBot = y(f.bot);
+          if (rawX0 == null || yTop == null || yBot == null) return null;
+          const x0 = Math.max(0, rawX0);
+          if (x0 >= plotW) return null;
+          const y0 = Math.min(yTop, yBot);
+          const hBox = Math.max(4, Math.abs(yBot - yTop));
+          return (
+            <g key={`fvg-${f.from}-${f.bull ? "b" : "s"}`}>
+              <rect
+                x={x0}
+                y={y0}
+                width={plotW - x0}
+                height={hBox}
+                fill={f.bull ? "rgba(56, 189, 248, 0.11)" : "rgba(251, 113, 133, 0.11)"}
+                stroke={f.bull ? "rgba(56, 189, 248, 0.35)" : "rgba(251, 113, 133, 0.35)"}
+                strokeWidth={0.75}
+              />
+              {hBox >= 12 && (
+                <text x={plotW - 6} y={y0 + hBox / 2 + 3} textAnchor="end" fontSize="9" fontWeight="700" fontFamily="ui-monospace, monospace" fill={f.bull ? "#7dd3fc" : "#fda4af"}>
+                  FVG
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {/* VWAP Double Break Suite: 2R TP/SL Boxes, White DB Candles, Armed Diamonds & DB/DB2/✓/re-entry/done Badges */}
+        {dbSuite && (
+          <g>
+            {/* TP / SL Boxes */}
+            {dbSuite.boxes.map((bx) => {
+              const rawX0 = x(bx.entryIdx);
+              const rawX1 = x(bx.endIdx);
+              const yEntry = y(bx.entry);
+              const ySl = y(bx.sl);
+              const yTp = y(bx.tp);
+              if (rawX0 == null || rawX1 == null || yEntry == null || ySl == null || yTp == null) return null;
+              const x0 = Math.max(0, rawX0);
+              const x1 = Math.min(plotW, Math.max(rawX1 + bar / 2, rawX0 + Math.max(24, bar * 4)));
+              if (x1 <= 0 || x0 >= plotW) return null;
+              const wBox = x1 - x0;
+              return (
+                <g key={bx.id}>
+                  <rect x={x0} y={Math.min(yEntry, yTp)} width={wBox} height={Math.abs(yTp - yEntry)} fill="rgba(34, 197, 94, 0.18)" stroke="rgba(74, 222, 128, 0.5)" strokeWidth={1} />
+                  <rect x={x0} y={Math.min(yEntry, ySl)} width={wBox} height={Math.abs(ySl - yEntry)} fill="rgba(239, 68, 68, 0.18)" stroke="rgba(248, 113, 113, 0.5)" strokeWidth={1} />
+                  <line x1={x0} x2={x1} y1={Math.round(yEntry) + 0.5} y2={Math.round(yEntry) + 0.5} stroke="rgba(255,255,255,0.75)" strokeWidth={1.25} />
+                </g>
+              );
+            })}
+
+            {/* White highlight on DB / DB2 trigger candles */}
+            {[...dbSuite.dbBars].map((idx) => {
+              const b = bars[idx];
+              const cx = x(idx);
+              const yO = y(b.o);
+              const yC = y(b.c);
+              const yH = y(b.h);
+              const yL = y(b.l);
+              if (cx == null || yO == null || yC == null || yH == null || yL == null || cx < 0 || cx > plotW) return null;
+              const bw = Math.max(3, bar * 0.68);
+              return (
+                <g key={`dbbar-${idx}`}>
+                  <line x1={cx} x2={cx} y1={yH} y2={yL} stroke="#ffffff" strokeWidth={1.5} />
+                  <rect x={cx - bw / 2} y={Math.min(yO, yC)} width={bw} height={Math.max(2, Math.abs(yC - yO))} fill="#ffffff" rx={1} />
+                </g>
+              );
+            })}
+
+            {/* DB, DB2, ✓, re-entry, done pills */}
+            {dbSuite.events.map((ev, k) => {
+              const cx = x(ev.idx);
+              const py = y(ev.price);
+              if (cx == null || py == null || cx < 8 || cx > plotW - 8) return null;
+              const cfg =
+                ev.kind === "dbLong"
+                  ? { text: "DB", bg: "#16a34a", border: "#86efac", fg: "#fff", above: false, w: 28, h: 19 }
+                  : ev.kind === "dbShort"
+                    ? { text: "DB", bg: "#dc2626", border: "#fca5a5", fg: "#fff", above: true, w: 28, h: 19 }
+                    : ev.kind === "db2Long"
+                      ? { text: "DB2", bg: "#eab308", border: "#fef08a", fg: "#09090b", above: false, w: 34, h: 19 }
+                      : ev.kind === "db2Short"
+                        ? { text: "DB2", bg: "#eab308", border: "#fef08a", fg: "#09090b", above: true, w: 34, h: 19 }
+                        : ev.kind === "win"
+                          ? { text: "✓", bg: "#16a34a", border: "#86efac", fg: "#fff", above: true, w: 22, h: 20 }
+                          : ev.kind === "reentry"
+                            ? { text: "re-entry", bg: "#eab308", border: "#fef08a", fg: "#09090b", above: false, w: 50, h: 17 }
+                            : { text: "done", bg: "#3f3f46", border: "#71717a", fg: "#fff", above: false, w: 36, h: 17 };
+              const bx = Math.round(cx - cfg.w / 2);
+              const by = Math.round(cfg.above ? py - cfg.h - 9 : py + 9);
+              return (
+                <g key={`dbev-${k}`}>
+                  <rect x={bx} y={by} width={cfg.w} height={cfg.h} rx={5} fill={cfg.bg} stroke={cfg.border} strokeWidth={1} />
+                  <text x={bx + cfg.w / 2} y={by + cfg.h / 2 + 3.5} textAnchor="middle" fontSize={cfg.h >= 19 ? "10.5" : "9.5"} fontWeight="800" fontFamily="-apple-system, Inter, sans-serif" fill={cfg.fg}>
+                    {cfg.text}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {/* News: a dashed line at the event's bar */}
         {newsX.map((e) => (

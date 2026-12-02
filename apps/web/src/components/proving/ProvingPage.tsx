@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Beaker, Plus, Radio, Trophy } from "lucide-react";
+import { Beaker, PlayCircle, Plus, Radio, Trophy } from "lucide-react";
 import { useHistoryParam, useHistoryTab } from "@/hooks/useHistoryParam";
 import { useProvingStore } from "@/store/provingStore";
+import { useVisionStore } from "@/store/visionStore";
 import { STRATEGIES, defaultConfig, type StrategyId } from "@/lib/proving/engine";
 import { programByKey } from "@/lib/proving/firms";
 import { RTH_CLOSE, RTH_OPEN, nyClock } from "@/lib/pilot/market";
@@ -22,6 +24,7 @@ const TABS = [
 ] as const;
 
 export function ProvingPage() {
+  const router = useRouter();
   const [view, setView] = useHistoryTab("view", VIEWS);
   // The sheet lives in the URL too, so Back closes it.
   const [sheet, setSheet] = useHistoryParam("new");
@@ -78,6 +81,16 @@ export function ProvingPage() {
               </button>
             ))}
           </nav>
+          <button
+            type="button"
+            onClick={() => {
+              useVisionStore.getState().set({ mode: "backtest" });
+              router.push("/app/vision");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-4 py-2.5 text-[14.5px] font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.11] active:scale-[0.97]"
+          >
+            <PlayCircle className="h-4 w-4 text-tp-blue" /> Manual Backtest
+          </button>
           <button
             onClick={() => setSheet("quick")}
             className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-[15px] font-semibold text-black shadow-[0_10px_30px_-12px_rgba(255,255,255,0.5)] transition hover:brightness-95 active:scale-[0.97]"

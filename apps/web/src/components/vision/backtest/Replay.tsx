@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { Building2, FastForward, FolderDown, MapPin, Pause, Play, RotateCcw, Shuffle, SkipForward, StepForward, Wand2, X } from "lucide-react";
-import { sessionOf } from "@/lib/pilot/market";
+import { Building2, CalendarArrowUp, FastForward, FolderDown, MapPin, Pause, Pencil, Play, RotateCcw, Shuffle, SkipForward, StepBack, StepForward, Trash2, Wand2, X } from "lucide-react";
+import { RTH_CLOSE, RTH_OPEN, sessionOf } from "@/lib/pilot/market";
 import { READERS, READER_ORDER, _internal, analyze, infoOf, type ReaderChoice, type ReaderId, type Side } from "@/lib/vision/analyze";
 import { inHours } from "@/lib/vision/backtest";
 import { SESSION_WINDOWS } from "@/lib/vision/custom";
@@ -13,13 +13,17 @@ import { accountState, type AccountTrade, type PropAccount } from "@/lib/vision/
 import { riskCap } from "@/lib/vision/limits";
 import { useLimits } from "./prop/useLab";
 import type { BacktestSettings, VisionPosition, VisionTrade } from "@/store/visionStore";
-import { VisionChart } from "../VisionChart";
+import { VisionChart, type ChartOverlays, type CustomLevel } from "../VisionChart";
 import { money, timeOf, type Loaded } from "./data";
 import type { Scenario } from "./scenarios";
 import { Journal } from "./TradeReview";
+import { ReplayCalendar } from "./ReplayCalendar";
+import { ReplayIndicators, type IndicatorState } from "./ReplayIndicators";
+import type { DbSuiteVersion } from "@/lib/vision/vwapDbSuite";
 import { CY, Card, Num, Pill, Seg, Toggle } from "./ui";
 
 const SPEEDS = [1, 2, 5, 10, 25] as const;
+const ALL_TFS: Timeframe[] = ["1m", "5m", "15m", "1h", "4h"];
 const PHASE = { scan: null, revealed: 99, projection: true, step: "done" as const };
 const WARMUP = 400;
 const HTF: Partial<Record<Timeframe, Timeframe>> = { "1m": "15m", "5m": "1h", "15m": "4h", "1h": "4h" };
@@ -36,10 +40,11 @@ const toAccountTrade = (t: Session): AccountTrade => ({ id: `m${t.entryT}${Math.
  * comes next, orders fill against each new bar, and Vision (if you want it)
  * marks setups as they form. In prop firm mode the firm's rules run live.
  */
-export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, settings, onSave, account, onAccountTrade, onCursor, onMore }: { loaded: Loaded; sym: VisionSymbol; tf: Timeframe; anchor: "rth" | "utc"; reader: ReaderChoice; scenario?: Scenario; startAt?: number; settings: BacktestSettings; onSave: (s: { trades: Session[]; from: number; to: number }) => Promise<boolean>; account?: PropAccount; onAccountTrade?: (t: AccountTrade) => void; onCursor?: (t: number) => void; onMore?: () => void }) {
+export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, settings, onSave, account, onAccountTrade, onCursor, onMore, onChangeTf }: { loaded: Loaded; sym: VisionSymbol; tf: Timeframe; anchor: "rth" | "utc"; reader: ReaderChoice; scenario?: Scenario; startAt?: number; settings: BacktestSettings; onSave: (s: { trades: Session[]; from: number; to: number }) => Promise<boolean>; account?: PropAccount; onAccountTrade?: (t: AccountTrade) => void; onCursor?: (t: number) => void; onMore?: () => void; onChangeTf?: (nextTf: Timeframe) => void }) {
   const { limits } = useLimits();
   const bars = loaded.bars;
   const n = bars.length;
+  const warmup = Math.min(WARMUP, Math.max(20, Math.floor(n * 0.25)));
   // An account picks up where it stopped, or at its start date's New York open.
   const accountStart = useMemo(() => {
     if (!account) return null;
@@ -47,16 +52,40 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
       const s = sessionOf(b.t);
       return s.date >= account.startDate && (s.date > account.startDate || s.minute >= 570);
     });
-    return i < 0 ? n : i;
+    return i < 0 ? null : i;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const first = accountStart != null ? Math.min(n, Math.max(1, accountStart)) : startAt != null ? Math.min(n, Math.max(WARMUP, startAt + 1)) : Math.max(WARMUP, n - 1500);
+  const defaultStart = n > 1 ? Math.max(warmup, Math.min(n - 1, n - Math.min(1500, Math.max(40, Math.floor(n * 0.65))))) : n;
+  const first =
+    accountStart != null && accountStart < n
+      ? Math.max(1, accountStart)
+      : startAt != null && startAt + 1 < n
+        ? Math.min(n - 1, Math.max(warmup, startAt + 1))
+        : defaultStart;
   const [cursor, setCursor] = useState(first);
-  const [base, setBase] = useState(Math.max(0, first - WARMUP));
+  const [base, setBase] = useState(Math.max(0, first - warmup));
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(2);
   const [hints, setHints] = useState(true);
-  const [htf, setHtf] = useState(!!HTF[tf]);
+  const [htf, setHtf] = useState(false);
+  const [viewTf, setViewTf] = useState<Timeframe>(tf);
+  const [sessionMode, setSessionMode] = useState<"rth" | "eth">(sym.kind === "futures" ? "rth" : "eth");
+  const [showVwap, setShowVwap] = useState(true);
+  const [showOnVwap, setShowOnVwap] = useState(false);
+  const [showVwapDb, setShowVwapDb] = useState(false);
+  const [vwapDbVersion, setVwapDbVersion] = useState<DbSuiteVersion>("v3");
+  const [showSR, setShowSR] = useState(false);
+  const [showOrb, setShowOrb] = useState(false);
+  const [showLiquidity, setShowLiquidity] = useState(false);
+  const [showFvg, setShowFvg] = useState(false);
+  const [emas, setEmas] = useState<number[]>([]);
+  const [orbMinutes, setOrbMinutes] = useState<15 | 30>(30);
+  const [drawMode, setDrawMode] = useState(false);
+  const [customLevels, setCustomLevels] = useState<CustomLevel[]>([]);
   const [pos, setPos] = useState<Pos | null>(null);
+
+  useEffect(() => {
+    setViewTf(tf);
+  }, [tf]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [trades, setTrades] = useState<Session[]>([]);
   const [lastClosed, setLastClosed] = useState<VisionTrade | null>(null);
@@ -100,8 +129,26 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
     return [...m.values()];
   }, [signals, bars, settings.session, anchor]);
 
+  const isRthBar = useCallback((t: number) => {
+    const m = sessionOf(t).minute;
+    return m >= RTH_OPEN && m < RTH_CLOSE;
+  }, []);
+
   const view = useMemo(() => bars.slice(base, cursor), [bars, base, cursor]);
-  const scan = useMemo(() => (hints && view.length > 60 ? analyze(view, { fmt, reader, anchor, maxAge: 30 }) : null), [view, hints, reader, anchor, fmt]);
+  const chartBars = useMemo(() => {
+    const filterRth = sym.kind === "futures" && sessionMode === "rth";
+    if (viewTf === tf || TF_SECONDS[viewTf] <= TF_SECONDS[tf]) {
+      if (!filterRth) return view;
+      // Anchor start to `base` (stable across 1-bar playback) so chart updates incrementally without camera jumps
+      const rthStart = Math.max(0, base - 1200);
+      const rthOnly = bars.slice(rthStart, cursor).filter((b) => isRthBar(b.t));
+      return rthOnly.length ? rthOnly : view;
+    }
+    // Aggregate from ALL loaded bars up to cursor so 1h / 4h charts show full multi-week structure
+    const src = filterRth ? bars.slice(0, cursor).filter((b) => isRthBar(b.t)) : bars.slice(0, cursor);
+    return aggregate(src.length ? src : bars.slice(0, cursor), TF_SECONDS[viewTf]);
+  }, [view, viewTf, tf, bars, base, cursor, sym.kind, sessionMode, isRthBar]);
+  const scan = useMemo(() => (hints && viewTf === tf && chartBars.length > 60 ? analyze(chartBars, { fmt, reader, anchor, maxAge: 30 }) : null), [chartBars, viewTf, tf, hints, reader, anchor, fmt]);
   const htfTf = HTF[tf];
   const htfBars = useMemo(() => (htf && htfTf ? aggregate(bars.slice(Math.max(0, cursor - 3000), cursor), TF_SECONDS[htfTf]) : []), [htf, htfTf, bars, cursor]);
   const last = bars[cursor - 1];
@@ -253,22 +300,64 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
     if (cursor - base > 3000) setBase(cursor - WARMUP);
   }, [cursor, base]);
 
+  // Advance by k bars; in RTH mode on futures, automatically skip overnight Globex bars so playback stays inside 09:30–16:00 ET
+  const nextCursor = useCallback(
+    (from: number, k = 1) => {
+      if (sym.kind !== "futures" || sessionMode !== "rth") return Math.min(n, from + k);
+      let c = from;
+      let steps = 0;
+      while (c < n && steps < k) {
+        c++;
+        if (bars[c - 1] && isRthBar(bars[c - 1].t)) steps++;
+      }
+      return Math.min(n, c);
+    },
+    [sym.kind, sessionMode, n, bars, isRthBar],
+  );
+
   useEffect(() => {
     if (!playing) return;
     if (cursor >= n) {
       setPlaying(false);
       return;
     }
-    const id = setTimeout(() => setCursor((c) => Math.min(n, c + 1)), 650 / speed);
+    const id = setTimeout(() => setCursor((c) => nextCursor(c, 1)), 650 / speed);
     return () => clearTimeout(id);
-  }, [playing, cursor, speed, n]);
+  }, [playing, cursor, speed, n, nextCursor]);
 
-  const step = (k = 1) => setCursor((c) => Math.min(n, c + k));
+  const togglePlay = useCallback(() => {
+    if (n <= 1) return;
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    if (cursor >= n) {
+      const rewindTo = Math.max(warmup, Math.min(n - 1, n - Math.min(300, Math.max(40, Math.floor(n * 0.6)))));
+      setBase(Math.max(0, rewindTo - warmup));
+      prev.current = rewindTo;
+      setCursor(rewindTo);
+    }
+    setPlaying(true);
+  }, [n, playing, cursor, warmup]);
+
+  const step = (k = 1) => setCursor((c) => nextCursor(c, k));
+  const stepBack = () => {
+    if (pos) return;
+    setPlaying(false);
+    setCursor((c) => {
+      let next = Math.max(2, c - 1);
+      if (sym.kind === "futures" && sessionMode === "rth") {
+        while (next > 2 && bars[next - 1] && !isRthBar(bars[next - 1].t)) next--;
+      }
+      prev.current = next;
+      return next;
+    });
+  };
   const jump = (c: number) => {
     setPlaying(false);
     setPos(null);
     setPending(null);
-    setBase(Math.max(0, c - WARMUP));
+    setBase(Math.max(0, c - warmup));
     prev.current = c;
     setCursor(c);
   };
@@ -276,21 +365,50 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
     const i = signals.find((s) => s >= cursor);
     if (i == null) return;
     setPlaying(false);
-    if (i + 1 - base > 3000) setBase(i + 1 - WARMUP);
+    if (i + 1 - base > 3000) setBase(i + 1 - warmup);
     setCursor(i + 1);
   };
   // A session picked at random from those where the strategy formed: practice without knowing what's coming.
   const randomDay = () => {
     if (!formed.length) return;
     const f = formed[Math.floor(Math.random() * formed.length)];
-    jump(Math.max(WARMUP, f.first - 24));
+    jump(Math.max(warmup, f.first - 24));
   };
   const jumpTo = (date: string) => {
+    const targetMin = 570 + orbMinutes; // 09:30 ET + ORB window (e.g. 10:00 AM ET for 30m ORB)
     const i = bars.findIndex((b) => {
       const s = sessionOf(b.t);
-      return s.date >= date && (anchor === "utc" || s.date > date || s.minute >= 570);
+      return s.date >= date && (anchor === "utc" || s.date > date || s.minute >= targetMin);
     });
-    if (i >= 0) jump(Math.max(WARMUP, i + 1));
+    if (i >= 0) jump(Math.max(warmup, i + 1));
+  };
+  const nextNyDay = () => {
+    if (!last) return;
+    const cur = sessionOf(last.t);
+    const targetMin = 570 + orbMinutes; // 10:00 AM ET when 30m ORB is selected, 09:45 AM ET for 15m ORB
+    // If we're still before today's NY ORB completion, jump to today's ORB completion first; otherwise jump to tomorrow's!
+    const i = bars.findIndex((b, idx) => {
+      if (idx < cursor) return false;
+      const s = sessionOf(b.t);
+      if (cur.minute < targetMin && s.date === cur.date && s.minute >= targetMin) return true;
+      return s.date > cur.date && s.minute >= targetMin;
+    });
+    if (i >= 0) jump(Math.max(warmup, i + 1));
+  };
+  const selectTf = (nextTf: Timeframe) => {
+    if (TF_SECONDS[nextTf] < TF_SECONDS[tf] && onChangeTf) {
+      onChangeTf(nextTf);
+      return;
+    }
+    // If aggregating into 1h / 4h would yield very few bars (< 25) and we can load native higher-TF history, load it!
+    if (TF_SECONDS[nextTf] > TF_SECONDS[tf] && onChangeTf) {
+      const est = aggregate(bars.slice(0, cursor), TF_SECONDS[nextTf]).length;
+      if (est < 25) {
+        onChangeTf(nextTf);
+        return;
+      }
+    }
+    setViewTf(nextTf);
   };
 
   // The account with this session's trades, graded the same way as everywhere else.
@@ -327,17 +445,66 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
       const k = e.key.toLowerCase();
       if (k === " ") {
         e.preventDefault();
-        setPlaying((p) => !p);
+        togglePlay();
       } else if (k === "arrowright") step(e.shiftKey ? 10 : 1);
+      else if (k === "arrowleft") stepBack();
       else if (k === "b") place("long", false);
       else if (k === "s") place("short", false);
       else if (k === "x") closeNow();
       else if (k === "n") nextSetup();
       else if (k === "r") randomDay();
+      else if (k === "d") nextNyDay();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  const availableDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of bars) set.add(sessionOf(b.t).date);
+    return [...set].sort();
+  }, [bars]);
+
+  const setupCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const f of formed) map.set(f.date, f.n);
+    return map;
+  }, [formed]);
+
+  const currentDate = last ? sessionOf(last.t).date : null;
+
+  const indicatorState: IndicatorState = useMemo(
+    () => ({ vwap: showVwap, onVwap: showOnVwap, vwapDb: showVwapDb, vwapDbVersion, sr: showSR, orb: showOrb, orbMinutes, liquidity: showLiquidity, fvg: showFvg, emas }),
+    [showVwap, showOnVwap, showVwapDb, vwapDbVersion, showSR, showOrb, orbMinutes, showLiquidity, showFvg, emas],
+  );
+  const applyIndicators = (next: IndicatorState) => {
+    setShowVwap(next.vwap);
+    setShowOnVwap(next.onVwap);
+    setShowVwapDb(next.vwapDb);
+    setVwapDbVersion(next.vwapDbVersion);
+    setShowSR(next.sr);
+    setShowOrb(next.orb);
+    setOrbMinutes(next.orbMinutes);
+    setShowLiquidity(next.liquidity);
+    setShowFvg(next.fvg);
+    setEmas(next.emas);
+  };
+
+  const overlays = useMemo<ChartOverlays>(
+    () => ({ vwap: showVwap, onVwap: showOnVwap, vwapDb: showVwapDb, vwapDbVersion, sr: showSR, orb: showOrb, orbMinutes, liquidity: showLiquidity, fvg: showFvg, emas, customLevels, drawMode }),
+    [showVwap, showOnVwap, showVwapDb, vwapDbVersion, showSR, showOrb, orbMinutes, showLiquidity, showFvg, emas, customLevels, drawMode],
+  );
+
+  const handleAddLevel = useCallback(
+    (price: number) => {
+      setCustomLevels((prevLvls) => [
+        ...prevLvls,
+        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, price, label: `S/R ${fmt(price)}`, color: "#5AC8FA" },
+      ]);
+      setDrawMode(false);
+    },
+    [fmt],
+  );
 
   const wins = trades.filter((t) => t.pnl > 0).length;
   const netR = trades.reduce((a, t) => a + t.r, 0);
@@ -367,27 +534,152 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
             <Meter label="Daily loss left" value={program.dll != null ? program.dll + dayPnl : 1} max={program.dll ?? 1} text={program.dll != null ? `${money(program.dll + dayPnl).replace("+", "")} of ${money(program.dll).replace("+", "")}` : "No daily limit"} color="#FFD60A" />
           </div>
         )}
-        <Card className="!p-0 overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
+        <Card className="!p-0 overflow-visible">
+          {/* Header Row: Symbol + Timeframe Switcher + Indicator & Drawing Toolbar */}
+          <div className="flex flex-wrap items-center gap-2 rounded-t-[26px] border-b border-white/[0.06] px-4 py-3">
             <span className="text-[17px] font-bold text-white">/{sym.kind === "futures" ? (micro ? sym.roots!.micro : sym.roots!.full) : sym.id}</span>
             <Pill tone="cyan">REPLAY</Pill>
-            <span className="rounded-full bg-white/[0.07] px-2 py-0.5 font-mono text-[11px] text-white/60">
-              {tf}
-              {htf && htfTf ? ` + ${htfTf}` : ""}
-            </span>
+            <div className="flex items-center rounded-full bg-white/[0.06] p-0.5 ring-1 ring-white/[0.07]">
+              {ALL_TFS.map((tOpt) => {
+                const disabled = TF_SECONDS[tOpt] < TF_SECONDS[tf] && !onChangeTf;
+                return (
+                  <button
+                    key={tOpt}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => selectTf(tOpt)}
+                    className={clsx(
+                      "rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold transition",
+                      viewTf === tOpt
+                        ? "bg-[#5AC8FA] text-black"
+                        : "text-white/55 hover:text-white disabled:opacity-25",
+                    )}
+                  >
+                    {tOpt}
+                  </button>
+                );
+              })}
+            </div>
+            {sym.kind === "futures" && (
+              <div
+                className="flex items-center rounded-full bg-white/[0.06] p-0.5 ring-1 ring-white/[0.07]"
+                title="RTH = Regular Trading Hours (09:30–16:00 ET only) · ETH = Full 23h Electronic Trading Hours"
+              >
+                {(["rth", "eth"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSessionMode(m)}
+                    className={clsx(
+                      "rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold uppercase transition",
+                      sessionMode === m ? "bg-white text-black" : "text-white/55 hover:text-white",
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
             <span className="text-[13px] tabular-nums text-white/55">{last ? timeOf(last.t) : ""}</span>
-            <span className="ml-auto flex items-center gap-2">
+            <span className="ml-auto flex flex-wrap items-center gap-1.5">
+              <ReplayIndicators state={indicatorState} onChange={applyIndicators} />
+              <button
+                type="button"
+                onClick={() => setShowVwap((v) => !v)}
+                className={clsx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 transition", showVwap ? "bg-[#38bdf8]/15 text-[#7dd3fc] ring-[#38bdf8]/40" : "text-white/45 ring-white/[0.08] hover:text-white/75")}
+              >
+                <span className={clsx("h-1.5 w-1.5 rounded-full bg-[#38bdf8]", !showVwap && "opacity-30")} /> VWAP
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSR((v) => !v)}
+                title="PDH, PDL, ONH, ONL + Swing Support & Resistance"
+                className={clsx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 transition", showSR ? "bg-[#FFD60A]/15 text-[#fde047] ring-[#FFD60A]/40" : "text-white/45 ring-white/[0.08] hover:text-white/75")}
+              >
+                <span className={clsx("h-1.5 w-1.5 rounded-full bg-[#FFD60A]", !showSR && "opacity-30")} /> S/R
+              </button>
+              <div className="inline-flex items-center rounded-full ring-1 ring-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setShowOrb((v) => !v)}
+                  title={`${orbMinutes}-minute NY Opening Range Breakout (09:30–${orbMinutes === 30 ? "10:00" : "09:45"} ET)`}
+                  className={clsx("inline-flex items-center gap-1.5 rounded-l-full px-2.5 py-1 text-[11.5px] font-semibold transition", showOrb ? "bg-[#facc15]/15 text-[#fde047]" : "text-white/45 hover:text-white/75")}
+                >
+                  <span className={clsx("h-1.5 w-1.5 rounded-full bg-[#facc15]", !showOrb && "opacity-30")} /> ORB
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrbMinutes((m) => (m === 30 ? 15 : 30))}
+                  title="Switch between 30m ORB (09:30–10:00) and 15m ORB (09:30–09:45)"
+                  className="rounded-r-full border-l border-white/[0.08] bg-white/[0.04] px-2 py-1 font-mono text-[10.5px] font-semibold text-zinc-300 transition hover:bg-white/[0.1] hover:text-white"
+                >
+                  {orbMinutes}m
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawMode((v) => !v)}
+                title="Click anywhere on the chart to drop a custom horizontal S/R line"
+                className={clsx("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 transition", drawMode ? "bg-[#5AC8FA] text-black ring-[#5AC8FA]" : "text-white/65 ring-white/[0.1] hover:bg-white/[0.08] hover:text-white")}
+              >
+                <Pencil className="h-3 w-3" /> {drawMode ? "Click chart…" : "Draw S/R"}
+              </button>
               {htfTf && (
-                <button onClick={() => setHtf(!htf)} className={clsx("rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1", htf ? "bg-white/[0.1] text-white ring-white/15" : "text-white/45 ring-white/[0.08]")}>
-                  {htfTf} context
+                <button onClick={() => setHtf(!htf)} title="Show optional split higher-timeframe chart below" className={clsx("rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1", htf ? "bg-white/[0.1] text-white ring-white/15" : "text-white/45 ring-white/[0.08]")}>
+                  Split {htfTf}
                 </button>
               )}
               <button onClick={() => setHints(!hints)} title="Vision marks setups as they form" className={clsx("flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1", hints ? "bg-[#FF8A3D]/14 text-[#FFB27D] ring-[#FF8A3D]/35" : "text-white/45 ring-white/[0.08]")}>
-                <Wand2 className="h-3 w-3" /> Vision hints
+                <Wand2 className="h-3 w-3" /> Hints
               </button>
             </span>
           </div>
-          <VisionChart bars={view} sym={sym} scan={scan} phase={PHASE} position={shownPos} closed={lastClosed} height={htf && htfTf ? 440 : 520} label="REPLAY" />
+
+          {/* Active Drawn S/R Chips */}
+          {(drawMode || customLevels.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-white/[0.02] px-4 py-1.5 text-[11px]">
+              {drawMode && (
+                <span className="font-medium text-[#5AC8FA]">Click any price level on the chart to place a horizontal S/R line.</span>
+              )}
+              {customLevels.map((lvl) => (
+                <span key={lvl.id} className="inline-flex items-center gap-1 rounded-full border border-[#5AC8FA]/35 bg-[#5AC8FA]/12 px-2 py-0.5 font-mono text-[10.5px] text-[#7dd3fc]">
+                  {lvl.label}
+                  <button
+                    type="button"
+                    onClick={() => setCustomLevels((ls) => ls.filter((x) => x.id !== lvl.id))}
+                    className="hover:text-white"
+                    aria-label={`Remove ${lvl.label}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+              {customLevels.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCustomLevels([])}
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-100"
+                >
+                  <Trash2 className="h-3 w-3" /> Clear lines
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className={drawMode ? "cursor-crosshair" : undefined}>
+            <VisionChart
+              bars={chartBars}
+              sym={sym}
+              scan={scan}
+              phase={PHASE}
+              position={shownPos}
+              closed={lastClosed}
+              height={htf && htfTf ? 440 : 580}
+              label={`REPLAY · ${viewTf.toUpperCase()}${sym.kind === "futures" ? ` · ${sessionMode.toUpperCase()}` : ""}`}
+              overlays={overlays}
+              onAddLevel={handleAddLevel}
+            />
+          </div>
           {cursor >= n && onMore && (
             <div className="flex items-center gap-2 border-t border-white/[0.06] bg-white/[0.04] px-4 py-2.5 text-[12.5px] text-white/75">
               End of the loaded history.
@@ -407,37 +699,54 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
           )}
           {htf && htfTf && htfBars.length > 5 && (
             <div className="border-t border-white/[0.06]">
-              <VisionChart bars={htfBars} sym={sym} scan={null} phase={PHASE} position={shownPos} closed={null} height={200} label={htfTf.toUpperCase()} />
+              <VisionChart bars={htfBars} sym={sym} scan={null} phase={PHASE} position={shownPos} closed={null} height={200} label={htfTf.toUpperCase()} overlays={{ vwap: showVwap, sr: showSR }} />
             </div>
           )}
           {/* Transport */}
           <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-4 py-3">
-            <button onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="grid h-11 w-11 place-items-center rounded-full bg-[#5AC8FA] text-black shadow-[0_10px_24px_-10px_rgba(90,200,250,0.9)] active:scale-95">
+            <button onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="grid h-11 w-11 place-items-center rounded-full bg-[#5AC8FA] text-black shadow-[0_10px_24px_-10px_rgba(90,200,250,0.9)] active:scale-95">
               {playing ? <Pause className="h-5 w-5 fill-current" /> : <Play className="ml-0.5 h-5 w-5 fill-current" />}
             </button>
+            <IconBtn label="Back one bar (←)" onClick={stepBack}>
+              <StepBack className="h-4 w-4" />
+            </IconBtn>
             <IconBtn label="One bar (→)" onClick={() => step(1)}>
               <StepForward className="h-4 w-4" />
             </IconBtn>
             <IconBtn label="Ten bars (Shift →)" onClick={() => step(10)}>
               <FastForward className="h-4 w-4" />
             </IconBtn>
+            <button
+              type="button"
+              onClick={nextNyDay}
+              className="flex h-10 items-center gap-1.5 rounded-full border border-[#30D158]/35 bg-[#30D158]/15 px-3.5 text-[13px] font-semibold text-[#86efac] transition hover:bg-[#30D158]/25"
+              title={`Jump to next trading day at ${orbMinutes === 30 ? "10:00" : "09:45"} AM ET right after the ${orbMinutes}m NY ORB forms (D)`}
+            >
+              <CalendarArrowUp className="h-4 w-4" /> Next NY {orbMinutes === 30 ? "10:00" : "9:45"}
+            </button>
             <button onClick={nextSetup} disabled={nextIn == null} className="flex h-10 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-semibold text-white ring-1 ring-white/[0.06] hover:bg-white/[0.12] disabled:opacity-35" title="Jump to the next bar where the strategy fires (N)">
               <SkipForward className="h-4 w-4" /> Next setup
             </button>
             <Seg size="sm" value={speed} onChange={setSpeed} options={SPEEDS.map((s) => ({ v: s, l: `${s}×` }))} label="Speed" />
-            <button onClick={randomDay} disabled={!formed.length} title="A random session where the strategy formed (R)" className="ml-auto flex h-10 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-semibold text-white ring-1 ring-white/[0.06] hover:bg-white/[0.12] disabled:opacity-35">
-              <Shuffle className="h-4 w-4" /> Random day
-            </button>
-            <label className="flex items-center gap-2 text-[12.5px] text-white/55">
-              Go to
-              <input type="date" onChange={(e) => e.target.value && jumpTo(e.target.value)} className="rounded-lg bg-white/[0.06] px-2 py-1.5 text-[12.5px] text-white [color-scheme:dark] ring-1 ring-inset ring-white/[0.07]" />
-            </label>
+            <div className="ml-auto flex items-center gap-2">
+              <button onClick={randomDay} disabled={!formed.length} title="A random session where the strategy formed (R)" className="flex h-10 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-semibold text-white ring-1 ring-white/[0.06] hover:bg-white/[0.12] disabled:opacity-35">
+                <Shuffle className="h-4 w-4" /> Random day
+              </button>
+              <ReplayCalendar
+                currentDate={currentDate}
+                availableDates={availableDates}
+                setupCounts={setupCounts}
+                onSelectDate={jumpTo}
+                onRandomDay={formed.length ? randomDay : undefined}
+                onLoadMore={onMore}
+              />
+            </div>
           </div>
-          <div className="h-1 bg-gradient-to-r from-white/[0.03] to-white/[0.06]">
+          <div className="h-1 overflow-hidden rounded-b-[26px] bg-gradient-to-r from-white/[0.03] to-white/[0.06]">
             <div className="h-full bg-gradient-to-r from-[#5AC8FA] to-[#BF5AF2] transition-[width]" style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
           </div>
         </Card>
-        <p className="px-1 text-[12px] text-white/38">Keys: Space play/pause · → one bar · Shift → ten · B buy · S sell · X close · N next setup · R random day</p>
+        <p className="px-1 text-[12px] text-white/38">Keys: Space play/pause · ←/→ step bar · Shift → ten · D next NY ORB day · B buy · S sell · X close · N next setup · R random day</p>
       </div>
 
       <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">

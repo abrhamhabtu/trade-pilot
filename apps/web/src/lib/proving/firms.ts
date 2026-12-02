@@ -96,6 +96,21 @@ export const DD_LABEL: Record<DrawdownType, string> = {
   static: "Static",
 };
 
+/**
+ * Daily profit cap in dollars that keeps every session safely inside the firm's
+ * consistency rule (5% buffer below exact cap for fees/slippage).
+ * Returns 0 when disabled or when the firm has no consistency cap.
+ */
+export function consistencyProfitCap(
+  cfg: { dailyProfitCap?: number; respectConsistency?: boolean },
+  program: FirmProgram | null | undefined,
+): number {
+  if (cfg.dailyProfitCap && cfg.dailyProfitCap > 0) return cfg.dailyProfitCap;
+  if (cfg.respectConsistency === false) return 0;
+  if (!program || program.consistencyPct >= 100 || program.target <= 0) return 0;
+  return Math.max(50, Math.floor((program.consistencyPct / 100) * program.target * 0.95));
+}
+
 export type Verdict = "passed" | "failed" | "active" | "pending";
 
 export interface DayMark {

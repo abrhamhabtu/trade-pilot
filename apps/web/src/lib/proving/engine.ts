@@ -128,6 +128,10 @@ export interface StrategyConfig {
   stopAfterLosses: number;
   /** Stop for the day once realized P&L reaches -this. 0 = off. */
   dailyStop: number;
+  /** Stop for the day (and auto-size/clamp targets) once realized profit reaches this. 0 = off. */
+  dailyProfitCap?: number;
+  /** Auto-enforce the prop firm's consistency rule via daily profit cap & smart sizing. Default true. */
+  respectConsistency?: boolean;
   slippageTicks: number;
 }
 
@@ -159,6 +163,8 @@ export function defaultConfig(strategy: StrategyId, instrument: Instrument = "MN
     direction: "both",
     stopAfterLosses: 2,
     dailyStop: 0,
+    dailyProfitCap: 0,
+    respectConsistency: true,
     slippageTicks: 1,
   };
 }
@@ -239,6 +245,7 @@ type Signal = { side: "long" | "short"; stop: number | null; why: string };
 
 interface Position {
   side: "long" | "short";
+  qty: number;
   entryT: number;
   entryPx: number;
   stopPx: number;
@@ -259,15 +266,14 @@ const minuteOf = (t: number) => sessionOf(t).minute;
 export function runSession(
   s: Session,
   cfg: StrategyConfig,
-  opts: { partial?: boolean; signals?: { t: number; side: "long" | "short" }[] } = {},
+  opts: { partial?: boolean; signals?: { t: number; side: "long" | "short" }[]; dailyProfitCap?: number } = {},
 ): DaySim {
   const spec = INSTRUMENTS[cfg.instrument];
   const tf = TF_MINUTES[cfg.timeframe];
   const bars = s.rth;
   const slip = cfg.slippageTicks * spec.tick;
   const buf = 2 * spec.tick;
-  const pv = spec.pointValue * cfg.contracts;
-  const fee = spec.feeRT * cfg.contracts;
+  const profitCap = opts.dailyProfitCap && opts.dailyProfitCap > 0 ? opts.dailyProfitCap : (cfg.dailyProfitCap ?? 0);
   const firstEntry = RTH_OPEN + cfg.waitMinutes;
   const lastEntry = hhmmToMinute(cfg.lastEntry) ?? RTH_CLOSE;
   const flatBy = hhmmToMinute(cfg.flatBy) ?? RTH_CLOSE - 5;
@@ -300,8 +306,10 @@ export function runSession(
   const close = (b: Bar, px: number, exit: SimTrade["exit"]) => {
     if (!pos) return;
     const dir = pos.side === "long" ? 1 : -1;
+    const posPv = spec.pointValue * pos.qty;
+    const posFee = spec.feeRT * pos.qty;
     const fillPx = exit === "target" ? px : px - dir * slip;
-    const pnl = (fillPx - pos.entryPx) * dir * pv - fee;
+    const pnl = (fillPx - pos.entryPx) * dir * posPv - posFee;
     realized += pnl;
     trades.push({
       id: `${s.date}-${trades.length + 1}`,
@@ -313,18 +321,19 @@ export function runSession(
       exitPx: fillPx,
       stopPx: pos.stopPx,
       targetPx: pos.targetPx,
-      qty: cfg.contracts,
+      qty: pos.qty,
       pnl: Math.round(pnl * 100) / 100,
       r: Math.round(((fillPx - pos.entryPx) * dir / pos.risk) * 100) / 100,
       exit,
       why: pos.why,
-      mfe: Math.round(pos.mfe * pv),
-      mae: Math.round(pos.mae * pv),
+      mfe: Math.round(pos.mfe * posPv),
+      mae: Math.round(pos.mae * posPv),
     });
     lossStreak = pnl < 0 ? lossStreak + 1 : 0;
     pos = null;
     if (cfg.stopAfterLosses > 0 && lossStreak >= cfg.stopAfterLosses) halted = `${lossStreak} losses in a row`;
     if (cfg.dailyStop > 0 && realized <= -cfg.dailyStop) halted = `Daily stop of $${cfg.dailyStop} reached`;
+    if (profitCap > 0 && realized >= profitCap - 15) halted = `Consistency cap ($${Math.round(profitCap)}) locked in`;
   };
 
   for (let i = 0; i < bars.length; i++) {
@@ -343,18 +352,55 @@ export function runSession(
         risk = cfg.minStop;
       }
       if (risk > 0 && risk <= cfg.maxStop && openMin < flatBy) {
-        pos = {
-          side: pending.side,
-          entryT: b.t,
-          entryPx: entry,
-          stopPx: stop,
-          targetPx: entry + dir * risk * cfg.targetR,
-          risk,
-          why: pending.why,
-          mfe: 0,
-          mae: 0,
-          be: false,
-        };
+        let qty = cfg.contracts;
+        let targetPts = risk * cfg.targetR;
+        let why = pending.why;
+        let skipForCap = false;
+
+        // Consistency Guard: scale contracts or clamp take-profit so the day stays inside the firm's rule
+        if (profitCap > 0) {
+          const remaining = profitCap - realized;
+          const minViable = spec.feeRT + spec.pointValue * spec.tick * 4;
+          if (remaining <= minViable) {
+            halted = `Consistency cap ($${Math.round(profitCap)}) locked in`;
+            skipForCap = true;
+          } else {
+            const perContractTargetNet = targetPts * spec.pointValue - spec.feeRT;
+            if (perContractTargetNet * qty > remaining) {
+              const maxFullRQty = perContractTargetNet > 0 ? Math.floor(remaining / perContractTargetNet) : 0;
+              if (maxFullRQty >= 1) {
+                qty = Math.min(qty, maxFullRQty);
+                why = `${why} · auto-sized ${qty} ${cfg.instrument} for consistency cap`;
+              } else {
+                qty = 1;
+                const clampedPts = Math.floor(((remaining + spec.feeRT) / spec.pointValue) / spec.tick) * spec.tick;
+                if (clampedPts < risk * 0.75) {
+                  halted = `Consistency cap ($${Math.round(profitCap)}) protected`;
+                  skipForCap = true;
+                } else {
+                  targetPts = clampedPts;
+                  why = `${why} · auto-capped at 1 ${cfg.instrument} for consistency`;
+                }
+              }
+            }
+          }
+        }
+
+        if (!skipForCap) {
+          pos = {
+            side: pending.side,
+            qty,
+            entryT: b.t,
+            entryPx: entry,
+            stopPx: stop,
+            targetPx: entry + dir * targetPts,
+            risk,
+            why,
+            mfe: 0,
+            mae: 0,
+            be: false,
+          };
+        }
       }
       pending = null;
     }
@@ -490,7 +536,8 @@ export function runSession(
     let cl = realized;
     if (pos) {
       const dir = pos.side === "long" ? 1 : -1;
-      const at = (px: number) => realized + (px - pos!.entryPx) * dir * pv;
+      const posPv = spec.pointValue * pos.qty;
+      const at = (px: number) => realized + (px - pos!.entryPx) * dir * posPv;
       lo = Math.min(at(b.l), at(b.h));
       hi = Math.max(at(b.l), at(b.h));
       cl = at(b.c);
@@ -504,6 +551,8 @@ export function runSession(
     if (opts.partial) {
       const p = pos as Position;
       const dir = p.side === "long" ? 1 : -1;
+      const posPv = spec.pointValue * p.qty;
+      const posFee = spec.feeRT * p.qty;
       trades.push({
         id: `${s.date}-${trades.length + 1}`,
         date: s.date,
@@ -514,13 +563,13 @@ export function runSession(
         exitPx: last.c,
         stopPx: p.stopPx,
         targetPx: p.targetPx,
-        qty: cfg.contracts,
-        pnl: Math.round(((last.c - p.entryPx) * dir * pv - fee) * 100) / 100,
+        qty: p.qty,
+        pnl: Math.round(((last.c - p.entryPx) * dir * posPv - posFee) * 100) / 100,
         r: Math.round((((last.c - p.entryPx) * dir) / p.risk) * 100) / 100,
         exit: "open",
         why: p.why,
-        mfe: Math.round(p.mfe * pv),
-        mae: Math.round(p.mae * pv),
+        mfe: Math.round(p.mfe * posPv),
+        mae: Math.round(p.mae * posPv),
       });
     } else close(last, last.c, "time");
   }

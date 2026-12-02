@@ -1,18 +1,20 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import clsx from "clsx";
-import { ArrowUpRight, Pause, Play, Plus, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Code2, Copy, Pause, Play, Plus, Settings2, ShieldCheck, Sparkles, Trash2, Zap } from "lucide-react";
 import { INSTRUMENTS, STRATEGIES, type StrategyId } from "@/lib/proving/engine";
-import { programByKey, type Evaluation, type FirmProgram } from "@/lib/proving/firms";
+import { consistencyProfitCap, programByKey, type Evaluation, type FirmProgram } from "@/lib/proving/firms";
 import { careerOdds, type Career, type CareerOdds } from "@/lib/proving/career";
 import { oddsScore } from "@/lib/proving/tournament";
 import { testCareer, testEvaluation } from "@/lib/proving/runner";
 import { RTH_CLOSE, RTH_OPEN, nyClock } from "@/lib/pilot/market";
-import { MAX_RUNNING, useProvingStore, type ProvingTest } from "@/store/provingStore";
+import { MAX_RUNNING, useProvingStore, versionsOf, type ProvingTest } from "@/store/provingStore";
 import { CompareChart } from "./charts";
 import { StrategyGlyph } from "./glyphs";
 import { FirmMark } from "./QuickStart";
+import { NewTest } from "./NewTest";
+import { PineVersionModal } from "./PineVersionModal";
 import { TestDetail } from "./TestDetail";
 
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
@@ -65,10 +67,12 @@ export function useRows(tests: ProvingTest[]) {
 }
 
 export function TestsHome({ onNew, onTemplate }: { onNew: () => void; onTemplate: (strategy: StrategyId, programKey: string) => void }) {
-  const { tests, selectedId, select, update } = useProvingStore();
+  const { tests, selectedId, select, update, retune, restoreVersion, add, remove, addNote } = useProvingStore();
   const rows = useRows(tests);
   const selected = tests.find((t) => t.id === selectedId) ?? rows[0]?.t ?? null;
   const selectedEval = selected ? rows.find((r) => r.t.id === selected.id)?.e : null;
+  const [tuningRow, setTuningRow] = useState<Row | null>(null);
+  const [pineRow, setPineRow] = useState<Row | null>(null);
 
   if (!tests.length) return <Empty onNew={onNew} onTemplate={onTemplate} />;
   const running = tests.filter((t) => t.state === "running").length;
@@ -91,6 +95,26 @@ export function TestsHome({ onNew, onTemplate }: { onNew: () => void; onTemplate
               active={selected?.id === r.t.id}
               onClick={() => select(r.t.id)}
               onToggle={() => update(r.t.id, { state: r.t.state === "running" ? "paused" : "running" })}
+              onTweak={() => setTuningRow(r)}
+              onPine={() => setPineRow(r)}
+              onInspect={() => {
+                select(r.t.id);
+                window.setTimeout(() => {
+                  document.getElementById("session-replay")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 60);
+              }}
+              onFixCap={() => {
+                const nextCfg = { ...r.t.cfg, respectConsistency: true };
+                const cap = consistencyProfitCap(nextCfg, r.p);
+                retune(r.t.id, nextCfg, r.t.programKey, `Enforced ${r.p.consistencyPct}% Consistency Guard (≤ ${usd(cap)}/d)`);
+                addNote(r.t.id, {
+                  text: `Enforced ${r.p.consistencyPct}% Consistency Guard (≤ ${usd(cap)}/day) and re-ran history.`,
+                });
+              }}
+              onDuplicate={() =>
+                add({ name: `${r.t.name} (copy)`, cfg: r.t.cfg, programKey: r.t.programKey, startDate: r.t.startDate })
+              }
+              onDelete={() => confirm(`Delete "${r.t.name}"? Its trades and notes go with it.`) && remove(r.t.id)}
               canResume={running < MAX_RUNNING}
             />
           ))}
@@ -135,6 +159,32 @@ export function TestsHome({ onNew, onTemplate }: { onNew: () => void; onTemplate
           <h2 className="mb-3 px-1 text-[22px] font-bold tracking-[-0.02em] text-white">{selected.name}</h2>
           <TestDetail key={selected.id} test={selected} evaluation={selectedEval} />
         </section>
+      )}
+
+      {tuningRow && (
+        <NewTest
+          title={`Tweak rules · ${tuningRow.t.name}`}
+          cta="Re-run with these rules"
+          initial={{ name: tuningRow.t.name, cfg: tuningRow.t.cfg, programKey: tuningRow.t.programKey }}
+          onClose={() => setTuningRow(null)}
+          onCreate={(next) => {
+            retune(tuningRow.t.id, next.cfg, next.programKey);
+            update(tuningRow.t.id, { name: next.name, startDate: next.startDate });
+            addNote(tuningRow.t.id, {
+              text: `Re-ran with new rules: ${STRATEGIES[next.cfg.strategy].short}, ${next.cfg.contracts} ${next.cfg.instrument}, ${next.cfg.targetR}R, window to ${next.cfg.lastEntry}.`,
+            });
+            setTuningRow(null);
+          }}
+        />
+      )}
+
+      {pineRow && (
+        <PineVersionModal
+          test={tests.find((x) => x.id === pineRow.t.id) ?? pineRow.t}
+          program={pineRow.p}
+          onRestore={(versionId) => restoreVersion(pineRow.t.id, versionId)}
+          onClose={() => setPineRow(null)}
+        />
       )}
     </div>
   );
@@ -224,22 +274,63 @@ function Fleet({ rows }: { rows: Row[] }) {
 }
 
 /** One test as a card in a wallet: whose account it is, what it is chasing, how likely it is to pay. */
-function WalletCard({ row, rank, active, onClick, onToggle, canResume }: { row: Row; rank: number | null; active: boolean; onClick: () => void; onToggle: () => void; canResume: boolean }) {
-  const { t, p, life, odds, today, goal } = row;
+function WalletCard({
+  row,
+  rank,
+  active,
+  onClick,
+  onToggle,
+  onTweak,
+  onPine,
+  onInspect,
+  onFixCap,
+  onDuplicate,
+  onDelete,
+  canResume,
+}: {
+  row: Row;
+  rank: number | null;
+  active: boolean;
+  onClick: () => void;
+  onToggle: () => void;
+  onTweak: () => void;
+  onPine: () => void;
+  onInspect: () => void;
+  onFixCap: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  canResume: boolean;
+}) {
+  const { t, p, e, life, odds, today, goal } = row;
+  const isInstant = p.model === "instant";
   const status =
     t.state === "paused"
-      ? { label: "Paused", cls: "bg-white/[0.1] text-zinc-300" }
+      ? { label: "Paused", cls: "bg-white/[0.1] text-zinc-300", instant: false }
       : life.status === "funded"
-        ? { label: "Funded", cls: "bg-tp-green/20 text-tp-green" }
+        ? isInstant
+          ? { label: "Instant Funded", cls: "border border-amber-400/35 bg-amber-400/15 text-amber-300", instant: true }
+          : { label: "Funded", cls: "bg-tp-green/20 text-tp-green", instant: false }
         : life.status === "reset"
-          ? { label: "Rebuying", cls: "bg-tp-red/20 text-tp-red" }
+          ? { label: "Rebuying", cls: "bg-tp-red/20 text-tp-red", instant: false }
           : life.status === "over-size"
-            ? { label: "Over size", cls: "bg-tp-red/20 text-tp-red" }
-            : { label: t.lastRun === 0 ? "Replaying" : "Evaluation", cls: "bg-white/[0.12] text-white" };
+            ? { label: "Over size", cls: "bg-tp-red/20 text-tp-red", instant: false }
+            : { label: t.lastRun === 0 ? "Replaying" : "Evaluation", cls: "bg-white/[0.12] text-white", instant: false };
   const profit = life.account ? life.account.balance - life.account.start : 0;
   // Between accounts, the next one starts with its full drawdown.
   const buffer = life.account ? life.account.balance - life.account.threshold : p.drawdown;
   const bufferPct = Math.max(0, Math.min(1, buffer / p.drawdown));
+  const hasConsistencyRule = p.consistencyPct < 100;
+  const safeDailyCap = hasConsistencyRule ? Math.round((p.consistencyPct / 100) * p.target) : null;
+  const bestDay = e?.bestDay ?? 0;
+  const bestDayPct = e && e.profit > 0 ? Math.min(100, Math.round((bestDay / e.profit) * 100)) : null;
+  const consistencyRatio = hasConsistencyRule && bestDayPct !== null ? Math.min(1, bestDayPct / p.consistencyPct) : 0;
+  const consistencyOk = !hasConsistencyRule || !e || e.profit <= 0 || e.consistencyOk;
+  // Distinguish "true daily cap breach" vs "just early in the account, still building profit"
+  const trueCapBreach = Boolean(hasConsistencyRule && safeDailyCap !== null && bestDay > safeDailyCap);
+  const neededToClear =
+    hasConsistencyRule && e && e.profit > 0 && !consistencyOk
+      ? Math.max(0, Math.ceil(bestDay / (p.consistencyPct / 100) - e.profit))
+      : 0;
   const isLive = today !== null && t.state === "running";
   return (
     <div
@@ -264,6 +355,7 @@ function WalletCard({ row, rank, active, onClick, onToggle, canResume }: { row: 
         </div>
         <span className={clsx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold", status.cls)}>
           {isLive && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tp-red" />}
+          {status.instant && <Zap className="h-3 w-3 fill-amber-300 text-amber-300" />}
           {status.label}
         </span>
       </div>
@@ -286,41 +378,158 @@ function WalletCard({ row, rank, active, onClick, onToggle, canResume }: { row: 
         </Ring>
       </div>
 
-      <div className="mt-4">
-        <div className="flex justify-between text-[11.5px] text-white/50">
-          <span>Room to drawdown</span>
-          <span className="tabular-nums">{usd(buffer)}</span>
+      <div className="mt-4 space-y-2.5">
+        <div>
+          <div className="flex justify-between text-[11.5px] text-white/50">
+            <span>Room to drawdown</span>
+            <span className="tabular-nums">{usd(buffer)}</span>
+          </div>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.1]">
+            <div className={clsx("h-full rounded-full transition-[width] duration-700", bufferPct < 0.3 ? "bg-tp-red" : bufferPct < 0.6 ? "bg-tp-yellow" : "bg-white/80")} style={{ width: `${Math.max(3, bufferPct * 100)}%` }} />
+          </div>
         </div>
-        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.1]">
-          <div className={clsx("h-full rounded-full transition-[width] duration-700", bufferPct < 0.3 ? "bg-tp-red" : bufferPct < 0.6 ? "bg-tp-yellow" : "bg-white/80")} style={{ width: `${Math.max(3, bufferPct * 100)}%` }} />
+
+        <div>
+          <div className="flex items-center justify-between text-[11.5px] text-white/50">
+            <span>Consistency{hasConsistencyRule ? ` · ${p.consistencyPct}% cap` : ""}</span>
+            {hasConsistencyRule ? (
+              <span
+                className={clsx(
+                  "font-semibold tabular-nums",
+                  bestDayPct === null
+                    ? "text-white/45"
+                    : !consistencyOk
+                      ? trueCapBreach
+                        ? "text-tp-red"
+                        : "text-tp-yellow"
+                      : consistencyRatio >= 0.8
+                        ? "text-tp-yellow"
+                        : "text-tp-green",
+                )}
+              >
+                {bestDayPct === null ? `— / ${p.consistencyPct}%` : `${bestDayPct}% / ${p.consistencyPct}%`}
+              </span>
+            ) : (
+              <span className="font-medium text-tp-green/80">No cap</span>
+            )}
+          </div>
+          {hasConsistencyRule && (
+            <>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.1]">
+                <div
+                  className={clsx(
+                    "h-full rounded-full transition-[width] duration-700",
+                    bestDayPct === null
+                      ? "bg-white/20"
+                      : !consistencyOk
+                        ? trueCapBreach
+                          ? "bg-tp-red"
+                          : "bg-tp-yellow"
+                        : consistencyRatio >= 0.8
+                          ? "bg-tp-yellow"
+                          : "bg-tp-green",
+                  )}
+                  style={{ width: `${bestDayPct === null ? 0 : Math.max(4, consistencyRatio * 100)}%` }}
+                />
+              </div>
+              {bestDayPct !== null && !consistencyOk && (
+                <p className="mt-1 truncate text-[10.5px] text-white/55">
+                  {trueCapBreach && safeDailyCap !== null
+                    ? `Best day ${usd(bestDay)} > ${usd(safeDailyCap)} cap · +${usd(neededToClear)} more to clear`
+                    : `Best day ${usd(bestDay)} is on pace · +${usd(neededToClear)} more profit clears ${p.consistencyPct}%`}
+                </p>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      <div className="mt-auto flex items-center gap-2 pt-4">
-        <span className="h-6 w-14 opacity-90">
-          <StrategyGlyph id={t.cfg.strategy} />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/60">
-          {STRATEGIES[t.cfg.strategy].short} · {t.cfg.contracts} {t.cfg.instrument}
-          {today !== null && <span className={clsx("ml-1.5 font-semibold", today >= 0 ? "text-tp-green" : "text-tp-red")}>{signed(today)} today</span>}
-        </span>
-        {odds && (
-          <span className="flex items-center gap-1 rounded-full bg-black/30 px-2 py-1 text-[12px] font-semibold tabular-nums text-white" title="Chance of more paid out than spent over 3 months">
-            {rank && rank <= 3 && Math.round(odds.pProfit * 100) > 0 && <span>{["🥇", "🥈", "🥉"][rank - 1]}</span>}
-            {Math.round(odds.pProfit * 100)}%
+      <div className="mt-auto pt-4">
+        <div className="flex items-center gap-2">
+          <span className="h-6 w-14 opacity-90">
+            <StrategyGlyph id={t.cfg.strategy} />
           </span>
-        )}
-        <button
-          aria-label={t.state === "running" ? "Pause test" : "Resume test"}
-          disabled={t.state === "paused" && !canResume}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
-          className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.1] text-white opacity-0 transition hover:bg-white/[0.2] group-hover:opacity-100 disabled:opacity-30"
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-white/60">
+            {STRATEGIES[t.cfg.strategy].short} · {t.cfg.contracts} {t.cfg.instrument}
+            {today !== null && <span className={clsx("ml-1.5 font-semibold", today >= 0 ? "text-tp-green" : "text-tp-red")}>{signed(today)} today</span>}
+          </span>
+          {odds && (
+            <span className="flex items-center gap-1 rounded-full bg-black/30 px-2 py-1 text-[12px] font-semibold tabular-nums text-white" title="Chance of more paid out than spent over 3 months">
+              {rank && rank <= 3 && Math.round(odds.pProfit * 100) > 0 && <span>{["🥇", "🥈", "🥉"][rank - 1]}</span>}
+              {Math.round(odds.pProfit * 100)}%
+            </span>
+          )}
+        </div>
+
+        {/* Direct Quick Action Bar inside every Account Card */}
+        <div
+          className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.08] pt-3"
+          onClick={(e) => e.stopPropagation()}
         >
-          {t.state === "running" ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-        </button>
+          <button
+            type="button"
+            onClick={onTweak}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/90 transition hover:bg-white/[0.14]"
+          >
+            <Settings2 className="h-3 w-3" /> Tweak
+          </button>
+          <button
+            type="button"
+            onClick={onPine}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/90 transition hover:bg-white/[0.14]"
+          >
+            <Code2 className="h-3 w-3" /> Pine
+            <span className="font-mono text-[10px] text-tp-green">v{versionsOf(t).length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onInspect}
+            title="Jump to Session Replay"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+          >
+            <ArrowDown className="h-3 w-3" /> Replay
+          </button>
+          {trueCapBreach && (
+            <button
+              type="button"
+              onClick={onFixCap}
+              title="Enforce consistency guard and re-run history"
+              className="inline-flex items-center gap-1 rounded-lg border border-tp-green/40 bg-tp-green/20 px-2 py-1 text-[11px] font-semibold text-tp-green transition hover:bg-tp-green/30"
+            >
+              <ShieldCheck className="h-3 w-3" /> Fix cap
+            </button>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              aria-label={t.state === "running" ? "Pause test" : "Resume test"}
+              title={t.state === "running" ? "Pause test" : "Resume test"}
+              disabled={t.state === "paused" && !canResume}
+              onClick={onToggle}
+              className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-white/80 transition hover:bg-white/[0.16] hover:text-white disabled:opacity-30"
+            >
+              {t.state === "running" ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              aria-label="Duplicate test"
+              title="Duplicate test"
+              onClick={onDuplicate}
+              className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-white/80 transition hover:bg-white/[0.16] hover:text-white"
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              aria-label="Delete test"
+              title="Delete test"
+              onClick={onDelete}
+              className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-white/60 transition hover:bg-tp-red/20 hover:text-tp-red"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

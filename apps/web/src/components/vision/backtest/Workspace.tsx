@@ -527,6 +527,13 @@ export function BacktestWorkspace() {
               loaded={replay.loaded}
               sym={SYMBOLS[replay.settings.symbol]}
               tf={replay.settings.tf}
+              onChangeTf={async (nextTf) => {
+                const nextSettings = { ...replay.settings, tf: nextTf };
+                setRunning(true);
+                const nextLoaded = await history.load(nextSettings);
+                setRunning(false);
+                if (nextLoaded) setReplay({ ...replay, loaded: nextLoaded, settings: nextSettings });
+              }}
               anchor={SYMBOLS[replay.settings.symbol].kind === "crypto" ? "utc" : "rth"}
               reader={replay.scenario?.reader ?? (replay.settings.logic === "custom" ? "auto" : replay.settings.reader)}
               scenario={replay.scenario}

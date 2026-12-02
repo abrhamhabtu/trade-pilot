@@ -3,35 +3,38 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Copy, MessageSquarePlus, Pause, Play, Settings2, Sparkles, Trash2, Trophy, XOctagon } from "lucide-react";
-import { MAX_RUNNING, useProvingStore, type ProvingTest } from "@/store/provingStore";
+import { Code2, Copy, MessageSquarePlus, Pause, Play, Settings2, ShieldCheck, Sparkles, Trash2, Trophy, XOctagon, Zap } from "lucide-react";
+import { MAX_RUNNING, useProvingStore, versionsOf, type ProvingTest } from "@/store/provingStore";
 import { INSTRUMENTS, STRATEGIES, stats, toSessions, type SimTrade } from "@/lib/proving/engine";
-import { DD_LABEL, FIRM_PROGRAMS, evaluate, programByKey, type Evaluation } from "@/lib/proving/firms";
+import { DD_LABEL, FIRM_PROGRAMS, consistencyProfitCap, evaluate, programByKey, type Evaluation } from "@/lib/proving/firms";
 import { feedFor, loadFeed } from "@/lib/proving/runner";
 import { pilotHref } from "@/lib/pilot/askPilot";
 import type { Bar } from "@/lib/pilot/market";
 import { EquityChart, sessionBars } from "./charts";
-import { TvSessionChart } from "./TvSessionChart";
+import { SessionReplaySection } from "./SessionReplaySection";
+import { PineVersionModal } from "./PineVersionModal";
 import { NewTest } from "./NewTest";
 
-const EMPTY: SimTrade[] = [];
 const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const et = (t: number) => new Date(t * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 
 export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation: Evaluation }) {
-  const { update, retune, remove, add, addNote, removeNote } = useProvingStore();
+  const { update, retune, restoreVersion, remove, add, addNote, removeNote } = useProvingStore();
   const program = programByKey(test.programKey)!;
   const days = useMemo(() => Object.values(test.days).filter((d) => d.date >= test.startDate).sort((a, b) => a.date.localeCompare(b.date)), [test.days, test.startDate]);
   const st = stats(days);
   const e = evaluation;
   const [tuning, setTuning] = useState(false);
+  const [showPine, setShowPine] = useState(false);
   const [note, setNote] = useState("");
   const [noteFor, setNoteFor] = useState<{ date?: string; tradeId?: string } | null>(null);
+  const guardCap = consistencyProfitCap(test.cfg, program);
 
   const traded = days.filter((d) => d.trades.length);
   const [date, setDate] = useState<string | null>(null);
+  const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
   const focus = date ?? traded[traded.length - 1]?.date ?? days[days.length - 1]?.date ?? null;
   const [bars, setBars] = useState<Bar[]>([]);
   useEffect(() => {
@@ -88,16 +91,81 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
               {e.verdict === "passed" ? <Trophy className="h-6 w-6" /> : e.verdict === "failed" ? <XOctagon className="h-6 w-6" /> : <span className="h-2.5 w-2.5 animate-pulse rounded-full" style={{ background: test.color }} />}
             </span>
             <div>
-              <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
-                {program.firm} · {program.program} · {program.sizeLabel}
-              </p>
-              <h2 className={clsx("mt-0.5 text-xl font-semibold", tone === "green" ? "text-tp-green" : tone === "red" ? "text-tp-red" : "text-zinc-50")}>
-                {e.verdict === "passed" ? "PASSED" : e.verdict === "failed" ? "FAILED" : test.state === "paused" ? "PAUSED" : "IN PROGRESS"} · {e.headline}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
+                  {program.firm} · {program.program} · {program.sizeLabel}
+                </p>
+                {program.model === "instant" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                    <Zap className="h-3 w-3 fill-amber-300 text-amber-300" /> Instant Funded
+                  </span>
+                )}
+                {program.consistencyPct < 100 ? (
+                  <>
+                    {(() => {
+                      const safeCap = Math.round((program.consistencyPct / 100) * program.target);
+                      const trueBreach = e.profit > 0 && !e.consistencyOk && e.bestDay > safeCap;
+                      return (
+                        <span
+                          className={clsx(
+                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+                            e.profit <= 0
+                              ? "border-white/[0.08] bg-white/[0.04] text-zinc-400"
+                              : e.consistencyOk
+                                ? "border-tp-green/25 bg-tp-green/10 text-tp-green"
+                                : trueBreach
+                                  ? "border-tp-red/30 bg-tp-red/15 text-tp-red"
+                                  : "border-tp-yellow/30 bg-tp-yellow/15 text-tp-yellow",
+                          )}
+                          title={`Best day ${usd(e.bestDay)} vs ${program.consistencyPct}% consistency cap`}
+                        >
+                          Consistency {e.profit > 0 ? `${Math.min(100, Math.round((e.bestDay / e.profit) * 100))}%` : "—"} / {program.consistencyPct}%
+                        </span>
+                      );
+                    })()}
+                    {guardCap > 0 && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-tp-green/20 bg-tp-green/[0.08] px-2 py-0.5 font-mono text-[10.5px] font-medium text-tp-green"
+                        title="Engine automatically scales contracts and clamps take-profit to stay inside this daily cap"
+                      >
+                        <ShieldCheck className="h-3 w-3" /> Guard ≤ {usd(guardCap)}/d
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-tp-green/20 bg-tp-green/10 px-2 py-0.5 font-mono text-[11px] font-medium text-tp-green">
+                    No consistency cap
+                  </span>
+                )}
+              </div>
+              {(() => {
+                const statusLabel = e.verdict === "passed" ? "PASSED" : e.verdict === "failed" ? "FAILED" : test.state === "paused" ? "PAUSED" : "IN PROGRESS";
+                const dup = e.headline.trim().toLowerCase() === statusLabel.toLowerCase();
+                return (
+                  <h2 className={clsx("mt-0.5 text-xl font-semibold", tone === "green" ? "text-tp-green" : tone === "red" ? "text-tp-red" : "text-zinc-50")}>
+                    {dup ? statusLabel : `${statusLabel} · ${e.headline}`}
+                  </h2>
+                );
+              })()}
               <p className="mt-1 max-w-2xl text-[13px] text-zinc-400">{e.detail}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {program.consistencyPct < 100 && !e.consistencyOk && e.bestDay > Math.round((program.consistencyPct / 100) * program.target) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextCfg = { ...test.cfg, respectConsistency: true };
+                  retune(test.id, nextCfg, test.programKey);
+                  addNote(test.id, {
+                    text: `Enforced ${program.consistencyPct}% Consistency Guard (≤ ${usd(consistencyProfitCap(nextCfg, program))}/day) and re-ran history.`,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-tp-green/40 bg-tp-green/20 px-3 py-1.5 text-[12px] font-semibold text-tp-green transition hover:bg-tp-green/30"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Fix Consistency & Re-run
+              </button>
+            )}
             {(e.verdict === "active" || e.verdict === "pending") && <Btn
               onClick={() => {
                 if (test.state === "paused" && useProvingStore.getState().tests.filter((t) => t.state === "running").length >= MAX_RUNNING)
@@ -109,6 +177,7 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
               {test.state === "running" ? "Pause" : "Resume"}
             </Btn>}
             <Btn onClick={() => setTuning(true)} icon={Settings2}>Tweak rules</Btn>
+            <Btn onClick={() => setShowPine(true)} icon={Code2}>Pine · v{versionsOf(test).length}</Btn>
             <Btn onClick={() => add({ name: `${test.name} (copy)`, cfg: test.cfg, programKey: test.programKey, startDate: test.startDate })} icon={Copy}>Duplicate</Btn>
             <Btn onClick={() => confirm(`Delete "${test.name}"? Its trades and notes go with it.`) && remove(test.id)} icon={Trash2} danger>
               Delete
@@ -146,6 +215,83 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
             text={e.profit > 0 ? `Best day ${usd(e.bestDay)} · limit ${usd(e.consistencyLimit)}` : "Scored once the account is up"}
             tone={e.consistencyOk ? "green" : "red"}
           />
+          {program.consistencyPct < 100 && e.profit > 0 && !e.consistencyOk && (() => {
+            const safeCap = Math.round((program.consistencyPct / 100) * program.target);
+            const bestDayObj = days.reduce<typeof days[number] | null>((best, d) => (!d.partial && (!best || d.pnl > best.pnl) ? d : best), null);
+            const pctNow = Math.min(100, Math.round((e.bestDay / e.profit) * 100));
+            const reqTotal = Math.ceil(e.bestDay / (program.consistencyPct / 100));
+            const extraNeeded = Math.max(0, reqTotal - e.profit);
+            const trueBreach = e.bestDay > safeCap;
+            const estDays = Math.max(1, Math.ceil(extraNeeded / Math.max(150, Math.round(safeCap * 0.65))));
+            const noteText = trueBreach
+              ? `Consistency plan (${pctNow}% / ${program.consistencyPct}%): Best day ${usd(e.bestDay)}${bestDayObj ? ` (${shortDate(bestDayObj.date)})` : ""} exceeded the ${usd(safeCap)}/day cap. Need +${usd(extraNeeded)} more (~${estDays} steady days ≤ ${usd(guardCap || safeCap)}/d) to reach ${usd(reqTotal)} total. Keep Consistency Guard ON or scale down contracts.`
+              : `Consistency plan (${pctNow}% / ${program.consistencyPct}%): Best day ${usd(e.bestDay)} is inside the ${usd(safeCap)}/day pace — ratio is only high because profit is still early (${usd(e.profit)}). Keep taking normal trades ≤ ${usd(guardCap || safeCap)}/d; +${usd(extraNeeded)} more (~${estDays} days) clears ${program.consistencyPct}%.`;
+            return (
+              <div
+                className={clsx(
+                  "rounded-2xl border p-3 text-[11.5px] leading-relaxed",
+                  trueBreach
+                    ? "border-tp-red/25 bg-tp-red/[0.06] text-zinc-200"
+                    : "border-tp-yellow/25 bg-tp-yellow/[0.06] text-zinc-200",
+                )}
+              >
+                <p className={clsx("font-semibold", trueBreach ? "text-tp-red" : "text-tp-yellow")}>
+                  {trueBreach ? "Why it's over: Single day exceeded cap" : "Why it's over: Early profit base"}
+                </p>
+                <p className="mt-1 text-zinc-300">
+                  Best day <b className="font-mono text-white">{usd(e.bestDay)}</b>
+                  {bestDayObj && (
+                    <>
+                      {" "}on{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDate(bestDayObj.date);
+                          setSelectedTradeId(null);
+                          document.getElementById("session-replay")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }}
+                        className="font-medium text-tp-blue hover:underline"
+                      >
+                        {shortDate(bestDayObj.date)}
+                      </button>
+                    </>
+                  )}{" "}
+                  is <b className="font-mono text-white">{pctNow}%</b> of current profit ({usd(e.profit)}).{" "}
+                  {trueBreach ? (
+                    <>
+                      That beat the <b className="font-mono text-white">{usd(safeCap)}/day</b> pace, pushing required total profit to{" "}
+                      <b className="font-mono text-white">{usd(reqTotal)}</b>.
+                    </>
+                  ) : (
+                    <>
+                      Your best day is <b className="text-tp-green">inside the {usd(safeCap)}/day safe pace</b> — it just needs{" "}
+                      <b className="font-mono text-white">+{usd(extraNeeded)}</b> more profit (~{estDays} steady days) to drop under {program.consistencyPct}%.
+                    </>
+                  )}
+                </p>
+                <ul className="mt-2 space-y-1 text-[11px] text-zinc-400">
+                  <li>
+                    • <b className="text-zinc-200">During trades:</b> Lock the day at{" "}
+                    <span className="font-mono text-tp-green">≤ {usd(guardCap || safeCap)}/day</span> so no new day spikes the ratio.
+                  </li>
+                  <li>
+                    • <b className="text-zinc-200">How to tweak:</b>{" "}
+                    <button type="button" onClick={() => setTuning(true)} className="text-tp-blue hover:underline">
+                      Lower contracts or enable +1R break-even
+                    </button>{" "}
+                    for smoother daily equity.
+                  </li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => addNote(test.id, { text: noteText, date: bestDayObj?.date })}
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/[0.1]"
+                >
+                  <MessageSquarePlus className="h-3 w-3" /> Save plan to Lab Notes
+                </button>
+              </div>
+            );
+          })()}
           <Gauge label="Trading days" value={e.daysTraded} max={program.minDays} text={`${e.daysTraded} of ${program.minDays} minimum`} tone={e.daysTraded >= program.minDays ? "green" : "blue"} />
           <div className="grid grid-cols-3 gap-2 pt-2">
             <Stat k="Trades" v={String(st.trades)} />
@@ -159,39 +305,20 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
       </div>
 
       {/* Session replay */}
-      <section className="rounded-[28px] border border-white/[0.07] bg-white/[0.03] backdrop-blur-xl p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
-            Session replay · {focus ? shortDate(focus) : "—"} {focusDay?.partial && <span className="ml-1 rounded bg-tp-red/15 px-1 text-tp-red">LIVE</span>}
-          </p>
-          <div className="flex w-full min-w-0 gap-1 overflow-x-auto pb-1 [scrollbar-width:thin] sm:w-auto sm:max-w-[60%]">
-            {days.map((d) => (
-              <button
-                key={d.date}
-                onClick={() => setDate(d.date)}
-                title={`${shortDate(d.date)} · ${d.trades.length} trades · ${signed(d.pnl)}`}
-                className={clsx(
-                  "h-7 w-4 shrink-0 rounded-[3px] transition",
-                  !d.trades.length ? "bg-white/[0.05]" : d.pnl >= 0 ? "bg-tp-green/60" : "bg-tp-red/60",
-                  focus === d.date ? "ring-2 ring-white/70 ring-offset-1 ring-offset-tp-card" : "hover:opacity-80",
-                )}
-                style={d.trades.length ? { opacity: 0.45 + Math.min(0.55, Math.abs(d.pnl) / 800) } : undefined}
-              />
-            ))}
-          </div>
-        </div>
-        <TvSessionChart bars={session} trades={focusDay?.trades ?? EMPTY} levels={ctx} instrument={test.cfg.instrument} />
-        {focusDay && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-zinc-400">
-            <span className={clsx("font-semibold", focusDay.pnl >= 0 ? "text-tp-green" : "text-tp-red")}>{signed(focusDay.pnl)}</span>
-            <span>· {focusDay.trades.length} {focusDay.trades.length === 1 ? "trade" : "trades"}</span>
-            {focusDay.halted && <span className="text-tp-yellow">· Stopped for the day: {focusDay.halted}</span>}
-            <button onClick={() => setNoteFor({ date: focusDay.date })} className="ml-auto inline-flex items-center gap-1 font-medium text-zinc-300 hover:text-zinc-50">
-              <MessageSquarePlus className="h-3.5 w-3.5" /> Note on this session
-            </button>
-          </div>
-        )}
-      </section>
+      <SessionReplaySection
+        days={days}
+        focus={focus}
+        focusDay={focusDay}
+        session={session}
+        levels={ctx}
+        instrument={test.cfg.instrument}
+        timeframe={test.cfg.timeframe}
+        program={program}
+        selectedTradeId={selectedTradeId}
+        onSelectDate={setDate}
+        onSelectTrade={setSelectedTradeId}
+        onNote={setNoteFor}
+      />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* Firm matrix */}
@@ -286,7 +413,16 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
                 {allTrades.slice(0, 60).map((t) => (
-                  <TradeRow key={t.id} t={t} onOpen={() => setDate(t.date)} onNote={() => setNoteFor({ date: t.date, tradeId: t.id })} />
+                  <TradeRow
+                    key={t.id}
+                    t={t}
+                    onOpen={() => {
+                      setDate(t.date);
+                      setSelectedTradeId(t.id);
+                      document.getElementById("session-replay")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                    onNote={() => setNoteFor({ date: t.date, tradeId: t.id })}
+                  />
                 ))}
               </tbody>
             </table>
@@ -308,6 +444,15 @@ export function TestDetail({ test, evaluation }: { test: ProvingTest; evaluation
             addNote(test.id, { text: `Re-ran with new rules: ${STRATEGIES[t.cfg.strategy].short}, ${t.cfg.contracts} ${t.cfg.instrument}, ${t.cfg.targetR}R, window to ${t.cfg.lastEntry}.` });
             setTuning(false);
           }}
+        />
+      )}
+
+      {showPine && (
+        <PineVersionModal
+          test={test}
+          program={program}
+          onRestore={(versionId) => restoreVersion(test.id, versionId)}
+          onClose={() => setShowPine(false)}
         />
       )}
     </div>

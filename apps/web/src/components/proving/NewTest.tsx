@@ -15,7 +15,7 @@ import {
   type StrategyId,
   type Timeframe,
 } from "@/lib/proving/engine";
-import { DD_LABEL, FIRM_PROGRAMS, evaluate, programByKey } from "@/lib/proving/firms";
+import { DD_LABEL, FIRM_PROGRAMS, consistencyProfitCap, evaluate, programByKey } from "@/lib/proving/firms";
 import { loadFeed } from "@/lib/proving/runner";
 import { nyClock } from "@/lib/pilot/market";
 import { StrategyGlyph } from "./glyphs";
@@ -88,7 +88,8 @@ export function NewTest({
   const preview = useMemo(() => {
     if (!feed || cfg.strategy === "tv-signals") return null;
     const today = nyClock(Date.now()).date;
-    const sims = feed.sessions.slice(1).filter((s) => s.date >= (days ? startDate : feed.sessions[Math.max(1, feed.sessions.length - 30)].date) && s.date < today).map((s) => runSession(s, cfg));
+    const dailyProfitCap = consistencyProfitCap(cfg, program);
+    const sims = feed.sessions.slice(1).filter((s) => s.date >= (days ? startDate : feed.sessions[Math.max(1, feed.sessions.length - 30)].date) && s.date < today).map((s) => runSession(s, cfg, { dailyProfitCap }));
     const e = evaluate(sims, program, { contracts: cfg.contracts, micro: INSTRUMENTS[cfg.instrument].micro });
     return { e, st: stats(sims), n: sims.length };
   }, [feed, cfg, program, startDate, days]);
@@ -255,6 +256,22 @@ export function NewTest({
                     <Num label="Stop after L" value={cfg.stopAfterLosses} onChange={(stopAfterLosses) => set({ stopAfterLosses })} />
                     <Num label="Daily stop $" value={cfg.dailyStop} onChange={(dailyStop) => set({ dailyStop })} />
                   </div>
+                  <label className="mt-2.5 flex items-center gap-2 text-[12px] text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={cfg.respectConsistency !== false}
+                      onChange={(e) => set({ respectConsistency: e.target.checked })}
+                      className="accent-tp-green"
+                    />
+                    <span>
+                      Auto-enforce {program.consistencyPct < 100 ? `${program.consistencyPct}% consistency guard` : "consistency guard"}
+                      {program.consistencyPct < 100 && (
+                        <span className="ml-1 font-mono text-tp-green">
+                          (≤ ${consistencyProfitCap({ ...cfg, respectConsistency: true }, program).toLocaleString("en-US")}/day)
+                        </span>
+                      )}
+                    </span>
+                  </label>
                 </Field>
               </div>
             </Section>
