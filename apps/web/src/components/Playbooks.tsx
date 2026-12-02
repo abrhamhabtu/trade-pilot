@@ -1956,6 +1956,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'When it is a false break, longs may pay only to the overnight VWAP — do not expect the range high to hold',
       'Take the clean trade and do not force a second',
       'Discipline: no-trade is a result — he passed at 12:30 Monday to set the tone for the week',
+      'Counter-trend long: when a strong 5-minute push runs into VWAP on a bearish day, trim or move to breakeven; do not let a good entry reverse into a loss',
     ],
     riskManagement: [
       'The main risk is the false double break (VWAP outside the range) — skip it',
@@ -3286,6 +3287,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/DgK_TBECgoO/',
           notes:
             'Evan Dyer (itsevandyer), 59s. Made over $6,700 on the double break long while everyone chased shorts. All sellers overnight, NQ down 4%, but he does not chase a short down there. He waited for the opening range to set, then for the break of the bottom, then for buyers to reclaim back above New York VWAP, and traded it to the opening range high. He wanted NQ to run to the overnight VWAP, but the double break plan says get out at the opening range high, so he did. Trend was bearish and he still made money long to the other side of the range. Discipline point: do not give in to FOMO chasing shorts away from VWAP; wait for the double break and you can be done by 10am.',
+        },
+        {
+          id: 'vid-vwap-double-break-3',
+          title: 'Not every setup deserves your risk — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/DgXeQbhilJm/',
+          notes:
+            'Evan Dyer (itsevandyer), 63s, 29 likes. Trade management on a double break long that did not work: ES bearish open, entry was the close above New York VWAP, stop at the low, target the opening range high. It came close but never broke the ORH, so the indicator marked it a loss. His point: you should not actually lose money on that setup. Price pushed hard into VWAP, the left side was bearish and could keep making lower highs, so when you get a strong five-minute push up into VWAP on a counter-trend long you must do something: trim the trade, move to breakeven, do not let a good entry turn around on you. Long on a bearish day against VWAP alignment is the tougher direction, so manage it more aggressively.',
         },
       ],
     },
