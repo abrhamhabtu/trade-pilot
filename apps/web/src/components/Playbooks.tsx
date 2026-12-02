@@ -75,6 +75,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'prop-firm-math-sizing': 'Prop Firm',
   'asia-session-gold-popoff': 'Asia Session',
   'asia-session-topdown': 'Asia Session',
+  'trade-like-a-fisherman': 'Trading Plan',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -100,6 +101,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'prop-firm-math-sizing': { dir: 'Long', variant: 0 },
   'asia-session-gold-popoff': { dir: 'Long', variant: 2 },
   'asia-session-topdown': { dir: 'Long', variant: 1 },
+  'trade-like-a-fisherman': { dir: 'Long', variant: 0 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -137,11 +139,12 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'prop-firm-math-sizing': 'Divide the max loss by 7 and survive the streak',
   'asia-session-gold-popoff': 'Box the 4:15 candle, trade the pop-off',
   'asia-session-topdown': 'Daily context, 4h bias, 15m and 5m entry',
+  'trade-like-a-fisherman': 'Check the weather, fish the proven spots, wait',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
 // Category filters create their own browsable sections (e.g. Prop Firm Strategy).
-const CATEGORY_FILTERS = ['Prop Firm', 'London & Prev Day', 'Asia Session'];
+const CATEGORY_FILTERS = ['Prop Firm', 'London & Prev Day', 'Asia Session', 'Trading Plan'];
 const ALL_FILTERS = [...RANK_FILTERS, ...CATEGORY_FILTERS];
 
 const MEDALS = [
@@ -2639,6 +2642,151 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.tiktok.com/@nikivanwyk/video/7699115550475111710',
           notes:
             'TikTok by nikivanwyk (4m55s, 2,768 likes, 28.5K views). Silent screen-share titled Trade Asia Session w/ Me, then Top-Down Analysis. Walks MNQZ2026 from daily context to 4h bias to 15m and 5m entries, with a Fibonacci retracement marking the 0.618 and 0.705 zone (about 29,947 and 29,961.78 on the shown chart). No audio and no explicit rule list; the content is the top-down process, the retracement-zone location, and the order execution: buy stop and buy limit orders in Tradovate with stop-loss modifications as the trade is managed.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'trade-like-a-fisherman',
+    name: 'Trade Like a Fisherman (Raghee Horner)',
+    description:
+      'Five-rule pre-market plan: mark the overnight highs and lows, trade levels that already bounced two or three times, wait for price to come to you, wait for the reaction, and sit out big news.',
+    difficulty: 'Beginner',
+    timeframe: 'Pre-market prep, any session',
+    winRate: 62,
+    riskReward: 'N/A — planning framework',
+    marketCondition: 'All markets',
+    overview:
+      'Raghee Horner says the biggest shift that made her profitable was learning to trade like a fisherman. The metaphor carries five rules. One: check the weather before heading out, meaning look at what happened overnight and mark those highs and lows before the market opens. Two: go back to the spots where the fish were actually biting, meaning pick a level price has already bounced from two or three times, ideally with volume behind it. Three: wait for the fish to come to you, meaning do not chase price, let it return to your level. Four: do not yank the line at the first nibble, meaning when price reaches the level, wait to see how it reacts instead of jumping in. Five: when there is a storm, stay home, meaning if big news is coming, an economic event, an FOMC speaker, or fast geopolitical moves and rumors, sometimes the best move is to sit out. This is a preparation and discipline framework, not an entry system: it tells you where to look and when to do nothing, and leaves the actual trigger, stop and target to whichever playbook you are trading.',
+    glossary: [
+      { term: 'Check the weather', meaning: 'Pre-market routine: review the overnight session and mark its high and low.' },
+      { term: 'Proven level', meaning: 'A price that has already rejected or bounced two or three times, ideally with volume, so the market has shown it matters.' },
+      { term: 'Wait for the fish', meaning: 'Let price come back to the level instead of chasing it away from value.' },
+      { term: 'First nibble', meaning: 'The first touch of the level. A touch is not an entry; wait for the reaction.' },
+      { term: 'Storm', meaning: 'High-impact news, an FOMC speaker, or geopolitical headlines that make price action unreliable.' },
+    ],
+    anatomy: [
+      {
+        title: 'Rule one: check the weather',
+        points: [
+          'Before the open, review what happened overnight.',
+          'Mark the overnight high and the overnight low.',
+          'Those levels become your map for the session.',
+        ],
+      },
+      {
+        title: 'Rule two: fish where they were biting',
+        points: [
+          'Choose a level price has already bounced from two or three times.',
+          'Volume at those bounces adds conviction.',
+          'A level with history beats a level you drew from hope.',
+        ],
+      },
+      {
+        title: 'Rule three: wait for the fish to come to you',
+        points: [
+          'Do not chase price.',
+          'Let price return to your marked level.',
+          'No arrival, no trade.',
+        ],
+      },
+      {
+        title: 'Rule four: do not yank at the first nibble',
+        points: [
+          'When price reaches the level, do not jump immediately.',
+          'Watch how it reacts: rejection, absorption, or a clean break.',
+          'Enter on the reaction, not the touch.',
+        ],
+      },
+      {
+        title: 'Rule five: when there is a storm, stay home',
+        points: [
+          'Big economic events and FOMC speakers distort normal behavior.',
+          'Geopolitical headlines and rumors can invalidate any level.',
+          'Sitting out is a valid, profitable decision.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Before the open: review the overnight session and mark its high and low',
+      'Only trade a level that has already bounced two or three times, ideally with volume',
+      'Let price come back to your level; never chase it',
+      'At the level, wait for the reaction before entering',
+      'Skip the session if a major event, FOMC speaker, or geopolitical shock is live',
+    ],
+    exitRules: [
+      'This framework does not specify exits; use the stop and target of the playbook you are trading',
+      'If the level reaction fails, the idea is invalid and the trade should not be taken',
+      'If a storm arrives mid-trade, reduce or step aside',
+    ],
+    riskManagement: [
+      'The news filter is the core risk control: no trade during a storm',
+      'Patience is position sizing too: fewer, better-located trades',
+      'A level that has not proven itself is not a setup',
+      'Sitting flat is an acceptable outcome, not a failure',
+    ],
+    examples: [
+      {
+        title: 'The overnight map',
+        description: 'Rule one in practice.',
+        setup: 'Overnight session prints a clear high and low.',
+        entry: 'Mark both levels before the open.',
+        exit: 'Use them as the reference for the day, not as automatic entries.',
+        result: 'You start the session knowing where the fish bit',
+      },
+      {
+        title: 'The proven level and the patient entry',
+        description: 'Rules two through four.',
+        setup: 'Price has bounced from the same level two or three times with volume.',
+        entry: 'Wait for price to return, then wait for the reaction before entering.',
+        exit: 'Handled by your own strategy stop and target.',
+        result: 'Location and patience instead of chasing',
+      },
+      {
+        title: 'The storm day',
+        description: 'Rule five.',
+        setup: 'FOMC speaker or a geopolitical headline hits during the session.',
+        entry: 'No trade.',
+        exit: 'Stay flat.',
+        result: 'Capital preserved for a normal day',
+      },
+    ],
+    tips: [
+      'Run this as a pre-market checklist, not as a chart pattern',
+      'Mark overnight high and low every single day; it takes a minute',
+      'Two or three prior bounces plus volume is the minimum for a level to matter',
+      'The hard part is rule three: waiting is the edge',
+      'Pair it with any entry playbook in the app; this one governs when you are allowed to use them',
+    ],
+    commonMistakes: [
+      'Chasing price away from the level',
+      'Entering on the first touch without waiting for the reaction',
+      'Trading a level with no prior bounces or volume',
+      'Ignoring the economic calendar and trading into a storm',
+      'Treating this framework as a complete entry system',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/DgaCeVilAaV/',
+      title: 'Raghee Horner — trade like a fisherman (IG reel)',
+    },
+    sourceClaims: [
+      'Five fisherman rules: check the weather, fish proven spots, wait for the fish, do not yank at the first nibble, stay home in a storm',
+      'Check the weather means review the overnight session and mark its highs and lows',
+      'Fish proven spots means a level that already bounced two or three times with volume',
+      'Storm means big news, economic events, FOMC speakers, geopolitical headlines or rumors',
+    ],
+    openQuestions: [
+      'No explicit entry trigger, stop, or target: this is a planning framework, not a trade system',
+      'The exact definition of a valid reaction at the level is left to the trader',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-trade-like-a-fisherman',
+          title: 'Trade like a fisherman — Raghee Horner (IG reel)',
+          url: 'https://www.instagram.com/reel/DgaCeVilAaV/',
+          notes:
+            'Raghee Horner, 69s, 227 likes. Five fishing rules for trading. 1) Check the weather: review the overnight session and mark its highs and lows before the open. 2) Fish where they were biting: use a level price has already bounced from two or three times, with volume. 3) Wait for the fish: do not chase price, let it come to your level. 4) Do not yank at the first nibble: when price reaches the level, wait for the reaction instead of jumping in. 5) Stay home in a storm: big news, economic events, FOMC speakers, geopolitical headlines or rumors mean sitting out can be the best move. She closes with: good fishermen do not go out without a plan, and neither should you. Frame it as pre-market discipline, not an entry system.',
         },
       ],
     },
