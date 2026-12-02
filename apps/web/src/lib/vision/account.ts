@@ -57,6 +57,8 @@ export interface PropAccount {
   riskPct: number;
   /** How the trader means to test it; sets the main button. */
   mode: "manual" | "auto" | "both";
+  /** Playbook / strategy name being practiced on this account. */
+  strategy?: string;
   startDate: string;
   /** Where replay or the last run stopped, unix seconds. */
   cursorT: number | null;

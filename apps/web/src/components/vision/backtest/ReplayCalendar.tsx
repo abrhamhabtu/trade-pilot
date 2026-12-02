@@ -23,14 +23,18 @@ export function ReplayCalendar({
   currentDate,
   availableDates,
   setupCounts,
+  libraryRange,
   onSelectDate,
+  onLoadDate,
   onRandomDay,
   onLoadMore,
 }: {
   currentDate: string | null;
   availableDates: string[];
   setupCounts: Map<string, number>;
+  libraryRange?: { from: string; to: string } | null;
   onSelectDate: (iso: string) => void;
+  onLoadDate?: (iso: string) => void;
   onRandomDay?: () => void;
   onLoadMore?: () => void;
 }) {
@@ -75,7 +79,14 @@ export function ReplayCalendar({
     setLoadingMore(false);
   }, [availableDates.length]);
 
-  const monthLabel = new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const monthName = new Date(y, m, 1).toLocaleDateString("en-US", { month: "long" });
+  const years = useMemo(() => {
+    const minY = libraryRange ? parseIso(libraryRange.from).y : firstDate ? parseIso(firstDate).y : y;
+    const maxY = libraryRange ? parseIso(libraryRange.to).y : lastDate ? parseIso(lastDate).y : y;
+    const out: number[] = [];
+    for (let yr = maxY; yr >= minY; yr--) out.push(yr);
+    return out;
+  }, [libraryRange, firstDate, lastDate, y]);
   const firstDow = new Date(y, m, 1).getDay();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
 
@@ -123,7 +134,25 @@ export function ReplayCalendar({
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-[13.5px] font-bold tracking-tight text-white">{monthLabel}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[13.5px] font-bold tracking-tight text-white">{monthName}</span>
+              {years.length > 1 ? (
+                <select
+                  value={y}
+                  onChange={(e) => setMonth({ y: Number(e.target.value), m })}
+                  aria-label="Select year"
+                  className="rounded-md border border-white/[0.12] bg-[#1a1d24] px-1.5 py-0.5 text-[12.5px] font-bold text-[#5AC8FA] focus:border-[#5AC8FA] focus:outline-none"
+                >
+                  {years.map((yr) => (
+                    <option key={yr} value={yr} className="bg-[#111318] text-white">
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-[13.5px] font-bold tracking-tight text-white">{y}</span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => stepMonth(1)}
@@ -147,6 +176,17 @@ export function ReplayCalendar({
               if (day === null) return <span key={`e-${idx}`} />;
               const iso = toIso(y, m, day);
               const loaded = availableSet.has(iso);
+              const dow = new Date(y, m, day).getDay();
+              const isWeekday = dow !== 0 && dow !== 6;
+              const inLibrary = Boolean(
+                !loaded &&
+                  onLoadDate &&
+                  libraryRange &&
+                  isWeekday &&
+                  iso >= libraryRange.from &&
+                  iso <= libraryRange.to,
+              );
+              const clickable = loaded || inLibrary;
               const active = currentDate === iso;
               const setups = setupCounts.get(iso) ?? 0;
 
@@ -154,23 +194,28 @@ export function ReplayCalendar({
                 <button
                   key={iso}
                   type="button"
-                  disabled={!loaded}
+                  disabled={!clickable}
                   onClick={() => {
-                    onSelectDate(iso);
+                    if (loaded) onSelectDate(iso);
+                    else if (inLibrary && onLoadDate) onLoadDate(iso);
                     setOpen(false);
                   }}
                   title={
                     loaded
                       ? `${fmtShort(iso)}${setups ? ` · ${setups} setup${setups === 1 ? "" : "s"}` : ""}`
-                      : "Not in loaded history"
+                      : inLibrary
+                        ? `Load ${fmtShort(iso)} from your library`
+                        : "Market closed or outside library"
                   }
                   className={clsx(
                     "relative grid h-8 w-full place-items-center rounded-lg text-[12px] font-medium tabular-nums transition",
                     active
                       ? "bg-[#5AC8FA] font-bold text-black shadow-[0_0_16px_rgba(90,200,250,0.5)]"
                       : loaded
-                        ? "bg-white/[0.06] text-zinc-100 hover:bg-white/[0.16]"
-                        : "text-zinc-700",
+                        ? "bg-white/[0.08] text-zinc-100 hover:bg-white/[0.18]"
+                        : inLibrary
+                          ? "bg-white/[0.03] text-zinc-300 hover:bg-[#5AC8FA]/20 hover:text-white"
+                          : "text-zinc-700",
                   )}
                 >
                   {day}

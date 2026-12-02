@@ -8,10 +8,21 @@ import { NextResponse } from "next/server";
 
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
+function isSameLoopbackOrigin(origin: string | null, url: URL): boolean {
+  if (!origin) return false;
+  if (origin === url.origin) return true;
+  try {
+    const o = new URL(origin);
+    return LOOPBACK.includes(o.hostname) && LOOPBACK.includes(url.hostname) && o.port === url.port;
+  } catch {
+    return false;
+  }
+}
+
 export function localOnly(req: Request): NextResponse | null {
   const url = new URL(req.url);
   const origin = req.headers.get("origin");
-  const sameOrigin = req.method === "GET" ? !origin || origin === url.origin : origin === url.origin;
+  const sameOrigin = req.method === "GET" ? !origin || isSameLoopbackOrigin(origin, url) : isSameLoopbackOrigin(origin, url);
   const allowed =
     (process.env.NODE_ENV !== "production" || process.env.TRADEPILOT_LOCAL_CONTROL === "1") &&
     LOOPBACK.includes(url.hostname) &&

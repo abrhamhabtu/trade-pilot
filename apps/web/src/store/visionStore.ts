@@ -137,7 +137,7 @@ export interface VisionState {
   /** Bumped to start a backtest run without a click. */
   btRunNonce: number;
   /** What to open with the next requested run, such as the setup gallery. */
-  btShow: 'gallery' | 'drill' | null;
+  btShow: 'gallery' | 'drill' | 'account-replay' | null;
   /** Open Strategy test (or Replay) with these settings, and optionally run it. */
   openBacktest: (patch: Partial<BacktestSettings>, opts?: { run?: boolean; tab?: 'test' | 'replay'; show?: 'gallery' | 'drill' }) => void;
   togglePin: (id: SetupSource) => void;

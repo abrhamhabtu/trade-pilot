@@ -215,7 +215,11 @@ export function useAccounts() {
   }, []);
   const remove = useCallback(async (id: string) => {
     setAccounts((xs) => (xs ?? []).filter((x) => x.id !== id));
-    await fetch("/api/library/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", id }) }).catch(() => null);
-  }, []);
+    const r = await fetch("/api/library/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", id }) }).catch(() => null);
+    if (!r?.ok) {
+      setError("Couldn't delete the account from disk.");
+      void refresh();
+    }
+  }, [refresh]);
   return { accounts, error, refresh, save, remove };
 }

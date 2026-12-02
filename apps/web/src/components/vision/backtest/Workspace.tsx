@@ -8,6 +8,7 @@ import { runBacktest, type BacktestOptions, type BacktestResult, type BacktestTr
 import { accountState, type AccountTrade, type PropAccount } from "@/lib/vision/account";
 import type { BacktestRequest } from "@/lib/vision/backtest.worker";
 import { SESSION_WINDOWS, parseRules } from "@/lib/vision/custom";
+import { sessionOf } from "@/lib/pilot/market";
 import { SYMBOLS, TF_SECONDS, isSymbol } from "@/lib/vision/markets";
 import type { PropReport } from "@/lib/vision/prop";
 import type { Verdict } from "@/lib/vision/verdict";
@@ -252,6 +253,14 @@ export function BacktestWorkspace() {
     setReplay({ loaded, settings, account: latest.current.get(a.id) });
     set({ btTab: "replay" });
   };
+  // "Resume Replay" from Proving Ground -> Manual: auto-open that saved PropAccount in Replay.
+  const propAccountId = useVisionStore((s) => s.propAccount);
+  useEffect(() => {
+    if (showGallery !== "account-replay" || !propAccountId || !desk.accounts || !library.lib || running) return;
+    const target = desk.accounts.find((a) => a.id === propAccountId);
+    set({ btShow: null });
+    if (target) void openAccountReplay(target);
+  }, [showGallery, propAccountId, desk.accounts, library.lib, running]); // eslint-disable-line react-hooks/exhaustive-deps
   const addAccountTrade = (id: string, t: AccountTrade) => {
     const a = latest.current.get(id);
     if (!a || a.trades.some((x) => x.id === t.id)) return;
@@ -474,6 +483,50 @@ export function BacktestWorkspace() {
               <Pill>
                 {dateOf(replay.loaded.bars[0].t)} – {dateOf(replay.loaded.bars[replay.loaded.bars.length - 1].t)}
               </Pill>
+              {!replay.account && library.lib?.series[replay.settings.symbol] && (
+                <div className="flex items-center gap-0.5 rounded-full bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
+                  {(
+                    [
+                      { d: 30, l: "1M" },
+                      { d: 90, l: "3M" },
+                      { d: 180, l: "6M" },
+                      { d: 365, l: "1Y" },
+                      { d: 730, l: "2Y" },
+                      { d: 0, l: "All" },
+                    ] as const
+                  ).map(({ d, l }) => {
+                    const active = replay.settings.days === d && !replay.settings.from;
+                    return (
+                      <button
+                        key={l}
+                        type="button"
+                        disabled={running}
+                        onClick={async () => {
+                          const nextSettings: BacktestSettings = {
+                            ...replay.settings,
+                            source: "library",
+                            days: d,
+                            from: undefined,
+                            to: undefined,
+                          };
+                          setBt(nextSettings);
+                          setRunning(true);
+                          const nextLoaded = await history.load(nextSettings);
+                          setRunning(false);
+                          if (nextLoaded) setReplay({ ...replay, loaded: nextLoaded, settings: nextSettings, at: undefined });
+                        }}
+                        className={clsx(
+                          "rounded-full px-2 py-0.5 text-[11px] font-semibold transition disabled:opacity-40",
+                          active ? "bg-[#5AC8FA] text-black" : "text-white/65 hover:bg-white/[0.08] hover:text-white",
+                        )}
+                        title={d === 0 ? "Load full library history (up to 400k bars)" : `Load the latest ${l} of library history`}
+                      >
+                        {l}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {replay.account && (
                 <button onClick={() => set({ btTab: "prop", propAccount: replay.account!.id })} className="flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold text-white ring-1 ring-white/15" style={{ background: `${replay.account.color}30` }}>
                   <span className="h-2 w-2 rounded-full" style={{ background: replay.account.color }} /> {replay.account.name}
@@ -534,6 +587,42 @@ export function BacktestWorkspace() {
                 setRunning(false);
                 if (nextLoaded) setReplay({ ...replay, loaded: nextLoaded, settings: nextSettings });
               }}
+              libraryRange={
+                !replay.account && library.lib?.series[replay.settings.symbol]
+                  ? {
+                      from: new Date(library.lib.series[replay.settings.symbol].from * 1000).toISOString().slice(0, 10),
+                      to: new Date(library.lib.series[replay.settings.symbol].to * 1000).toISOString().slice(0, 10),
+                    }
+                  : null
+              }
+              onLoadDate={
+                !replay.account && library.lib?.series[replay.settings.symbol]
+                  ? async (iso: string) => {
+                      const targetSec = Date.parse(`${iso}T12:00:00Z`) / 1000;
+                      const series = library.lib!.series[replay.settings.symbol];
+                      const fromSec = Math.max(series.from, targetSec - 30 * 86_400);
+                      const toSec = Math.min(series.to, targetSec + 60 * 86_400);
+                      const nextSettings: BacktestSettings = {
+                        ...replay.settings,
+                        source: "library",
+                        days: -1,
+                        from: new Date(fromSec * 1000).toISOString().slice(0, 10),
+                        to: new Date(toSec * 1000).toISOString().slice(0, 10),
+                      };
+                      setBt(nextSettings);
+                      setRunning(true);
+                      const nextLoaded = await history.load(nextSettings);
+                      setRunning(false);
+                      if (nextLoaded) {
+                        const idx = nextLoaded.bars.findIndex((b) => {
+                          const s = sessionOf(b.t);
+                          return s.date >= iso && (s.date > iso || s.minute >= 600);
+                        });
+                        setReplay({ ...replay, loaded: nextLoaded, settings: nextSettings, at: idx >= 0 ? idx : undefined });
+                      }
+                    }
+                  : undefined
+              }
               anchor={SYMBOLS[replay.settings.symbol].kind === "crypto" ? "utc" : "rth"}
               reader={replay.scenario?.reader ?? (replay.settings.logic === "custom" ? "auto" : replay.settings.reader)}
               scenario={replay.scenario}

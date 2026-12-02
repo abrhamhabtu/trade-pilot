@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { Building2, CalendarArrowUp, FastForward, FolderDown, MapPin, Pause, Pencil, Play, RotateCcw, Shuffle, SkipForward, StepBack, StepForward, Trash2, Wand2, X } from "lucide-react";
+import { Building2, CalendarArrowUp, FastForward, FolderDown, MapPin, Pause, Pencil, Play, RotateCcw, ShieldCheck, Shuffle, SkipForward, Sparkles, StepBack, StepForward, Trash2, Wand2, X } from "lucide-react";
 import { RTH_CLOSE, RTH_OPEN, sessionOf } from "@/lib/pilot/market";
 import { READERS, READER_ORDER, _internal, analyze, infoOf, type ReaderChoice, type ReaderId, type Side } from "@/lib/vision/analyze";
 import { inHours } from "@/lib/vision/backtest";
@@ -13,7 +13,7 @@ import { accountState, type AccountTrade, type PropAccount } from "@/lib/vision/
 import { riskCap } from "@/lib/vision/limits";
 import { useLimits } from "./prop/useLab";
 import type { BacktestSettings, VisionPosition, VisionTrade } from "@/store/visionStore";
-import { VisionChart, type ChartOverlays, type CustomLevel } from "../VisionChart";
+import { VisionChart, type ChartOverlays, type CustomLevel, type InteractiveBracket } from "../VisionChart";
 import { money, timeOf, type Loaded } from "./data";
 import type { Scenario } from "./scenarios";
 import { Journal } from "./TradeReview";
@@ -40,7 +40,7 @@ const toAccountTrade = (t: Session): AccountTrade => ({ id: `m${t.entryT}${Math.
  * comes next, orders fill against each new bar, and Vision (if you want it)
  * marks setups as they form. In prop firm mode the firm's rules run live.
  */
-export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, settings, onSave, account, onAccountTrade, onCursor, onMore, onChangeTf }: { loaded: Loaded; sym: VisionSymbol; tf: Timeframe; anchor: "rth" | "utc"; reader: ReaderChoice; scenario?: Scenario; startAt?: number; settings: BacktestSettings; onSave: (s: { trades: Session[]; from: number; to: number }) => Promise<boolean>; account?: PropAccount; onAccountTrade?: (t: AccountTrade) => void; onCursor?: (t: number) => void; onMore?: () => void; onChangeTf?: (nextTf: Timeframe) => void }) {
+export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, settings, onSave, account, onAccountTrade, onCursor, onMore, onChangeTf, libraryRange, onLoadDate }: { loaded: Loaded; sym: VisionSymbol; tf: Timeframe; anchor: "rth" | "utc"; reader: ReaderChoice; scenario?: Scenario; startAt?: number; settings: BacktestSettings; onSave: (s: { trades: Session[]; from: number; to: number }) => Promise<boolean>; account?: PropAccount; onAccountTrade?: (t: AccountTrade) => void; onCursor?: (t: number) => void; onMore?: () => void; onChangeTf?: (nextTf: Timeframe) => void; libraryRange?: { from: string; to: string } | null; onLoadDate?: (iso: string) => void }) {
   const { limits } = useLimits();
   const bars = loaded.bars;
   const n = bars.length;
@@ -89,6 +89,11 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
   const [pending, setPending] = useState<Pending | null>(null);
   const [trades, setTrades] = useState<Session[]>([]);
   const [lastClosed, setLastClosed] = useState<VisionTrade | null>(null);
+  useEffect(() => {
+    if (!lastClosed) return;
+    const id = window.setTimeout(() => setLastClosed(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [lastClosed]);
   const [orderType, setOrderType] = useState<OrderType>("market");
   const [orderPx, setOrderPx] = useState(0);
   const [sizing, setSizing] = useState<"fixed" | "risk">(sym.kind === "crypto" ? "risk" : (account?.sizing ?? settings.sizing));
@@ -96,6 +101,7 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
   const [riskPct, setRiskPct] = useState(account?.riskPct ?? settings.riskPct);
   const [stopPts, setStopPts] = useState(0);
   const [rr, setRr] = useState(2);
+  const [previewSide, setPreviewSide] = useState<Side | null>(null);
   const [autoBe, setAutoBe] = useState(false);
   const [openRow, setOpenRow] = useState<number | null>(null);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved">("idle");
@@ -420,10 +426,14 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
     if (orderType !== "market" && !usePlan) {
       const px = orderPx > 0 ? orderPx : last.c;
       setPending({ side, type: orderType, price: px, stopDist, rr, placedAt: last.t });
+      setPreviewSide(null);
       return;
     }
     const p = fill(side, last.c, stopDist, rr, last.t, usePlan && plan ? { stop: plan.stop, target: plan.target, id: plan.id } : null);
-    if (p) setPos(p);
+    if (p) {
+      setPos(p);
+      setPreviewSide(null);
+    }
   };
   const closeNow = () => {
     if (!pos || !last) return;
@@ -514,6 +524,97 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
   void acctTick;
   const dayPnl = realized - a.dayStart + openPnl;
   const shownPos: VisionPosition | null = pos;
+
+  // Interactive TopstepX / TradingView draggable bracket (live position OR pre-entry chart preview)
+  const previewEntry = last ? (orderType === "market" ? last.c : orderPx > 0 ? orderPx : last.c) : 0;
+  const estQty = Math.max(1, sizeFor(stopDist));
+  const activeBracket: InteractiveBracket | null = useMemo(() => {
+    if (pos) {
+      return {
+        mode: "live",
+        side: pos.side,
+        qty: pos.qty,
+        pointValue: pos.pointValue,
+        entry: pos.entry,
+        stop: pos.stop,
+        target: pos.target,
+        openPnl,
+      };
+    }
+    if (previewSide && last && !pending && !locked) {
+      const dir = previewSide === "long" ? 1 : -1;
+      return {
+        mode: "preview",
+        side: previewSide,
+        qty: estQty,
+        pointValue,
+        entry: previewEntry,
+        stop: previewEntry - dir * stopDist,
+        target: previewEntry + dir * stopDist * rr,
+      };
+    }
+    return null;
+  }, [pos, openPnl, previewSide, last, pending, locked, estQty, pointValue, previewEntry, stopDist, rr]);
+
+  const handleDragStop = useCallback(
+    (nextStop: number) => {
+      if (pos) {
+        setPos((p) => {
+          if (!p) return p;
+          const isBe = Math.abs(nextStop - p.entry) < sym.tick * 1.5;
+          return { ...p, stop: nextStop, moved: isBe };
+        });
+      } else if (previewSide && last) {
+        const nextDist = Math.max(sym.tick, Math.round(Math.abs(previewEntry - nextStop) / sym.tick) * sym.tick);
+        setStopPts(Number(nextDist.toFixed(sym.decimals)));
+      }
+    },
+    [pos, previewSide, last, previewEntry, sym.tick, sym.decimals],
+  );
+
+  const handleDragTarget = useCallback(
+    (nextTarget: number) => {
+      if (pos) {
+        setPos((p) => (p ? { ...p, target: nextTarget } : p));
+      } else if (previewSide && last && stopDist > 0) {
+        const nextRr = Math.max(0.25, Math.min(20, Math.round((Math.abs(nextTarget - previewEntry) / stopDist) * 100) / 100));
+        setRr(nextRr);
+      }
+    },
+    [pos, previewSide, last, previewEntry, stopDist],
+  );
+
+  const handleMoveToBe = useCallback(() => {
+    setPos((p) => (p ? { ...p, stop: p.entry, moved: true } : p));
+  }, []);
+
+  const applyRrPreset = useCallback(
+    (nextRr: number) => {
+      setRr(nextRr);
+      if (pos) {
+        const dir = pos.side === "long" ? 1 : -1;
+        const baseRisk = Math.abs(pos.entry - pos.stop) > sym.tick ? Math.abs(pos.entry - pos.stop) : pos.risk;
+        const snappedTarget = Math.round((pos.entry + dir * baseRisk * nextRr) / sym.tick) * sym.tick;
+        setPos((p) => (p ? { ...p, target: snappedTarget } : p));
+      }
+    },
+    [pos, sym.tick],
+  );
+
+  const RR_PRESETS = [1, 1.5, 2, 3] as const;
+  const recRr = showVwapDb && vwapDbVersion === "v3" ? 1 : 1.5;
+  const recNote =
+    showVwapDb && vwapDbVersion === "v3"
+      ? "Recommended · VWAP DB v3 Sniper (53.2% WR)"
+      : "Recommended · balanced edge & hit rate";
+
+  const activeRiskPts = pos ? Math.abs(pos.entry - pos.stop) : stopDist;
+  const activeRewardPts = pos ? Math.abs(pos.target - pos.entry) : stopDist * rr;
+  const activeQty = pos ? pos.qty : sizeFor(stopDist);
+  const activeRiskUsd = activeRiskPts * activeQty * pointValue;
+  const activeRewardUsd = activeRewardPts * activeQty * pointValue;
+  const activeRrDisplay = activeRiskPts > 0 ? activeRewardPts / activeRiskPts : rr;
+  const consCapUsd = program && program.consistencyPct < 100 ? Math.round((program.target * program.consistencyPct) / 100) : null;
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -672,12 +773,21 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
               sym={sym}
               scan={scan}
               phase={PHASE}
-              position={shownPos}
-              closed={lastClosed}
+              position={activeBracket?.mode === "live" ? null : shownPos}
+              closed={null}
               height={htf && htfTf ? 440 : 580}
               label={`REPLAY · ${viewTf.toUpperCase()}${sym.kind === "futures" ? ` · ${sessionMode.toUpperCase()}` : ""}`}
               overlays={overlays}
               onAddLevel={handleAddLevel}
+              bracket={activeBracket}
+              onDragStop={handleDragStop}
+              onDragTarget={handleDragTarget}
+              onMoveToBe={handleMoveToBe}
+              onBracketAction={() => {
+                if (pos) closeNow();
+                else if (previewSide) place(previewSide, false);
+              }}
+              onDismissBracket={() => setPreviewSide(null)}
             />
           </div>
           {cursor >= n && onMore && (
@@ -702,6 +812,45 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
               <VisionChart bars={htfBars} sym={sym} scan={null} phase={PHASE} position={shownPos} closed={null} height={200} label={htfTf.toUpperCase()} overlays={{ vwap: showVwap, sr: showSR }} />
             </div>
           )}
+          {/* TradingView / TradeZella style bottom account & fill status strip */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/[0.06] bg-black/25 px-4 py-2 text-[12px] tabular-nums">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/45">Replay Trading</span>
+            <span className="text-white/55">
+              Equity <span className="font-semibold text-white">${Math.round(equity).toLocaleString("en-US")}</span>
+            </span>
+            <span className="text-white/55">
+              Unrealized{" "}
+              <span className={clsx("font-semibold", openPnl > 0 ? "text-[#7CE59A]" : openPnl < 0 ? "text-[#FFA3AB]" : "text-white/75")}>
+                {money(openPnl, 2)}
+              </span>
+            </span>
+            <span className="text-white/55">
+              Realized{" "}
+              <span className={clsx("font-semibold", realized > 0 ? "text-[#7CE59A]" : realized < 0 ? "text-[#FFA3AB]" : "text-white/75")}>
+                {money(realized, 2)}
+              </span>
+            </span>
+            <span className="text-white/55">
+              Trades <span className="font-semibold text-white">{trades.length}</span>
+              {trades.length > 0 && <span className="text-white/45"> ({Math.round((wins / trades.length) * 100)}% WR · {netR >= 0 ? "+" : ""}{netR.toFixed(1)}R)</span>}
+            </span>
+            {lastClosed && (
+              <span
+                className={clsx(
+                  "ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ring-1",
+                  lastClosed.pnl >= 0
+                    ? "bg-[#30D158]/15 text-[#86efac] ring-[#30D158]/40"
+                    : "bg-[#FF7A85]/15 text-[#FFA3AB] ring-[#FF7A85]/40",
+                )}
+              >
+                <span>{lastClosed.reason === "target" ? "TP hit" : lastClosed.reason === "stop" ? "SL hit" : "Closed"}</span>
+                <span>{money(lastClosed.pnl, 2)}</span>
+                <button type="button" onClick={() => setLastClosed(null)} className="ml-0.5 text-white/60 hover:text-white" aria-label="Dismiss fill notice">
+                  ×
+                </button>
+              </span>
+            )}
+          </div>
           {/* Transport */}
           <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-4 py-3">
             <button onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="grid h-11 w-11 place-items-center rounded-full bg-[#5AC8FA] text-black shadow-[0_10px_24px_-10px_rgba(90,200,250,0.9)] active:scale-95">
@@ -736,7 +885,9 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
                 currentDate={currentDate}
                 availableDates={availableDates}
                 setupCounts={setupCounts}
+                libraryRange={libraryRange}
                 onSelectDate={jumpTo}
+                onLoadDate={onLoadDate}
                 onRandomDay={formed.length ? randomDay : undefined}
                 onLoadMore={onMore}
               />
@@ -766,19 +917,31 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
           )}
           {pos ? (
             <div className="space-y-2">
-              <div className="flex items-center justify-between rounded-[16px] bg-white/[0.05] px-3 py-2.5">
+              <div className="flex items-center justify-between rounded-[16px] bg-white/[0.05] px-3 py-2.5 ring-1 ring-white/[0.06]">
                 <span className="text-[13px] text-white/75">
-                  <span className={clsx("font-bold", pos.side === "long" ? "text-[#9BE1FF]" : "text-[#FFA3AB]")}>{pos.side === "long" ? "Long" : "Short"}</span> {pos.qty} @ {fmt(pos.entry)}
+                  <span className={clsx("font-bold", pos.side === "long" ? "text-[#7CE59A]" : "text-[#FFA3AB]")}>{pos.side === "long" ? "Long" : "Short"}</span> {pos.qty} @ {fmt(pos.entry)}
                   <span className="block text-[11.5px] text-white/45">
                     SL {fmt(pos.stop)}
-                    {pos.moved ? " (break-even)" : ""} · TP {fmt(pos.target)}
+                    {pos.moved ? " (BE)" : ""} · TP {fmt(pos.target)}
                   </span>
                 </span>
-                <span className={clsx("text-[17px] font-bold tabular-nums", openPnl >= 0 ? "text-white" : "text-white/60")}>{money(openPnl, 2)}</span>
+                <span className={clsx("text-[17px] font-bold tabular-nums", openPnl >= 0 ? "text-[#7CE59A]" : "text-[#FFA3AB]")}>{money(openPnl, 2)}</span>
               </div>
-              <button onClick={closeNow} className="w-full rounded-[14px] bg-white/[0.1] py-2.5 text-[14px] font-semibold text-white hover:bg-white/[0.14]">
-                Close at {last ? fmt(last.c) : "—"} (X)
-              </button>
+              <div className="grid grid-cols-[auto_1fr] gap-2">
+                <button
+                  type="button"
+                  disabled={pos.moved}
+                  onClick={handleMoveToBe}
+                  title="Move stop loss to entry price (break-even)"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[14px] bg-amber-400/15 px-3 py-2.5 text-[13px] font-semibold text-amber-200 ring-1 ring-amber-400/30 transition hover:bg-amber-400/25 disabled:opacity-40"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" /> BE
+                </button>
+                <button onClick={closeNow} className="w-full rounded-[14px] bg-white/[0.1] py-2.5 text-[13.5px] font-semibold text-white hover:bg-white/[0.15]">
+                  Close at {last ? fmt(last.c) : "—"} (X)
+                </button>
+              </div>
+              <p className="text-center text-[11px] text-white/45">Drag the TP / SL pills directly on the chart to adjust live</p>
             </div>
           ) : (
             <>
@@ -790,7 +953,36 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
                   Sell (S)
                 </button>
               </div>
-              <div className="mt-3">
+              {/* TopstepX / TradingView chart-drag bracket planner */}
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={locked || !!pending}
+                  onClick={() => setPreviewSide((s) => (s === "long" ? null : "long"))}
+                  className={clsx(
+                    "rounded-[11px] px-2.5 py-1.5 text-[11.5px] font-semibold ring-1 transition disabled:opacity-40",
+                    previewSide === "long"
+                      ? "bg-[#30D158]/22 text-[#86efac] ring-[#30D158]/55"
+                      : "bg-white/[0.04] text-white/65 ring-white/[0.07] hover:bg-white/[0.08] hover:text-white",
+                  )}
+                >
+                  {previewSide === "long" ? "✓ Dragging Long" : "↕ Plan Long on chart"}
+                </button>
+                <button
+                  type="button"
+                  disabled={locked || !!pending}
+                  onClick={() => setPreviewSide((s) => (s === "short" ? null : "short"))}
+                  className={clsx(
+                    "rounded-[11px] px-2.5 py-1.5 text-[11.5px] font-semibold ring-1 transition disabled:opacity-40",
+                    previewSide === "short"
+                      ? "bg-[#FF7A85]/22 text-[#FFA3AB] ring-[#FF7A85]/55"
+                      : "bg-white/[0.04] text-white/65 ring-white/[0.07] hover:bg-white/[0.08] hover:text-white",
+                  )}
+                >
+                  {previewSide === "short" ? "✓ Dragging Short" : "↕ Plan Short on chart"}
+                </button>
+              </div>
+              <div className="mt-2.5">
                 <Seg full size="sm" value={orderType} onChange={setOrderType} options={[{ v: "market" as const, l: "Market" }, { v: "limit" as const, l: "Limit" }, { v: "stop" as const, l: "Stop" }]} />
                 {orderType !== "market" && (
                   <div className="mt-2">
@@ -800,9 +992,101 @@ export function Replay({ loaded, sym, tf, anchor, reader, scenario, startAt, set
               </div>
             </>
           )}
+
+          {/* Quick R:R Presets with Recommendation (works before & during a live trade) */}
+          <div className="mt-3 rounded-[14px] bg-white/[0.03] p-2.5 ring-1 ring-white/[0.05]">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">Quick R:R Target</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#7CE59A]">
+                <Sparkles className="h-3 w-3" /> 1:{recRr} rec
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {RR_PRESETS.map((preset) => {
+                const isActive = Math.abs(activeRrDisplay - preset) < 0.08;
+                const isRec = preset === recRr;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => applyRrPreset(preset)}
+                    className={clsx(
+                      "relative rounded-[10px] py-1.5 text-[12px] font-bold tabular-nums ring-1 transition",
+                      isActive
+                        ? "bg-[#5AC8FA]/20 text-[#9BE1FF] ring-[#5AC8FA]/55"
+                        : isRec
+                          ? "bg-[#30D158]/10 text-[#86efac] ring-[#30D158]/35 hover:bg-[#30D158]/18"
+                          : "bg-white/[0.04] text-white/75 ring-white/[0.07] hover:bg-white/[0.09] hover:text-white",
+                    )}
+                  >
+                    1:{preset}
+                    {isRec && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#30D158] ring-2 ring-[#14171c]" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[10.5px] text-white/45">{recNote}</p>
+          </div>
+
+          {/* Live Risk / Reward / R:R Strip (TopstepX / TradingView style) */}
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-[14px] bg-black/30 p-2 ring-1 ring-white/[0.06]">
+            <div className="rounded-[10px] bg-[#FF7A85]/[0.07] px-2 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#FFA3AB]/75">Risk</p>
+              <p className="text-[13px] font-bold tabular-nums text-[#FFA3AB]">-${Math.round(activeRiskUsd).toLocaleString("en-US")}</p>
+              <p className="text-[10px] tabular-nums text-white/40">{activeRiskPts.toFixed(sym.decimals)} pts</p>
+            </div>
+            <div className="rounded-[10px] bg-[#30D158]/[0.07] px-2 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#86efac]/75">Reward</p>
+              <p className="text-[13px] font-bold tabular-nums text-[#7CE59A]">+${Math.round(activeRewardUsd).toLocaleString("en-US")}</p>
+              <p className="text-[10px] tabular-nums text-white/40">{activeRewardPts.toFixed(sym.decimals)} pts</p>
+            </div>
+            <div className="rounded-[10px] bg-white/[0.04] px-2 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-white/45">R : R</p>
+              <p className="text-[13px] font-bold tabular-nums text-white">1 : {activeRrDisplay.toFixed(2).replace(/\.00$/, "")}</p>
+              <p className="text-[10px] tabular-nums text-white/40">{activeQty} {sym.kind === "futures" ? (activeQty === 1 ? "ct" : "cts") : "u"}</p>
+            </div>
+          </div>
+          {consCapUsd != null && activeRewardUsd > consCapUsd && (
+            <p className="mt-1.5 rounded-[10px] bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 ring-1 ring-amber-400/25">
+              Target (+${Math.round(activeRewardUsd).toLocaleString("en-US")}) exceeds {program?.consistencyPct}% daily consistency cap (${consCapUsd.toLocaleString("en-US")}).
+            </p>
+          )}
+
           <div className="mt-3 space-y-2">
-            <Row k="Take profit" v={<Num value={rr} onChange={setRr} min={0.5} max={10} step={0.5} suffix="R" width="w-24" />} />
-            <Row k="Stop loss" v={<Num value={Number(stopDist.toFixed(sym.decimals))} onChange={setStopPts} min={sym.tick} step={sym.tick} suffix="pts" width="w-28" />} />
+            <Row
+              k="Take profit"
+              v={
+                <Num
+                  value={Number(activeRrDisplay.toFixed(2))}
+                  onChange={(v) => applyRrPreset(v)}
+                  min={0.25}
+                  max={20}
+                  step={0.25}
+                  suffix="R"
+                  width="w-24"
+                />
+              }
+            />
+            <Row
+              k="Stop loss"
+              v={
+                <Num
+                  value={Number(activeRiskPts.toFixed(sym.decimals))}
+                  onChange={(v) => {
+                    setStopPts(v);
+                    if (pos) {
+                      const dir = pos.side === "long" ? 1 : -1;
+                      const nextStop = Math.round((pos.entry - dir * v) / sym.tick) * sym.tick;
+                      setPos((p) => (p ? { ...p, stop: nextStop, moved: false } : p));
+                    }
+                  }}
+                  min={sym.tick}
+                  step={sym.tick}
+                  suffix="pts"
+                  width="w-28"
+                />
+              }
+            />
             {sym.kind === "futures" ? (
               <Row
                 k={

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Beaker, PlayCircle, Plus, Radio, Trophy } from "lucide-react";
+import { Beaker, Hand, PlayCircle, Plus, Radio, Trophy } from "lucide-react";
 import { useHistoryParam, useHistoryTab } from "@/hooks/useHistoryParam";
 import { useProvingStore } from "@/store/provingStore";
 import { useVisionStore } from "@/store/visionStore";
@@ -15,10 +15,12 @@ import { QuickStart } from "./QuickStart";
 import { TestsHome } from "./TestsHome";
 import { Tournament } from "./Tournament";
 import { LivePanel } from "./LivePanel";
+import { ManualSimTab } from "./ManualSimTab";
 
-const VIEWS = ["tests", "tournament", "live"] as const;
+const VIEWS = ["tests", "manual", "tournament", "live"] as const;
 const TABS = [
   { id: "tests", label: "Tests", icon: Beaker },
+  { id: "manual", label: "Manual", icon: Hand },
   { id: "tournament", label: "Tournament", icon: Trophy },
   { id: "live", label: "Live", icon: Radio },
 ] as const;
@@ -63,10 +65,10 @@ export function ProvingPage() {
           <p className="mt-1.5 max-w-xl text-pretty text-[17px] leading-snug text-zinc-400">Prove a strategy passes, and pays, before you buy the account.</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <nav aria-label="Proving Ground views" className="relative grid flex-1 grid-cols-3 rounded-[14px] bg-white/[0.07] p-[3px] sm:w-[360px] sm:flex-none">
+          <nav aria-label="Proving Ground views" className="relative grid flex-1 grid-cols-4 rounded-[14px] bg-white/[0.07] p-[3px] sm:w-[440px] sm:flex-none">
             <span
               aria-hidden
-              className="absolute bottom-[3px] left-[3px] top-[3px] w-[calc((100%-6px)/3)] rounded-[11px] bg-white/[0.16] shadow-[0_3px_10px_rgba(0,0,0,0.3),inset_0_0.5px_0_rgba(255,255,255,0.18)] transition-transform duration-500 ease-spring"
+              className="absolute bottom-[3px] left-[3px] top-[3px] w-[calc((100%-6px)/4)] rounded-[11px] bg-white/[0.16] shadow-[0_3px_10px_rgba(0,0,0,0.3),inset_0_0.5px_0_rgba(255,255,255,0.18)] transition-transform duration-500 ease-spring"
               style={{ transform: `translateX(${index * 100}%)` }}
             />
             {TABS.map((t) => (
@@ -83,13 +85,15 @@ export function ProvingPage() {
           </nav>
           <button
             type="button"
-            onClick={() => {
-              useVisionStore.getState().set({ mode: "backtest" });
-              router.push("/app/vision");
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] px-4 py-2.5 text-[14.5px] font-semibold text-white transition hover:border-white/25 hover:bg-white/[0.11] active:scale-[0.97]"
+            onClick={() => setView("manual")}
+            className={clsx(
+              "inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-[14.5px] font-semibold transition active:scale-[0.97]",
+              view === "manual"
+                ? "border-[#5AC8FA]/50 bg-[#5AC8FA]/15 text-[#9BE1FF]"
+                : "border-white/[0.12] bg-white/[0.06] text-white hover:border-white/25 hover:bg-white/[0.11]",
+            )}
           >
-            <PlayCircle className="h-4 w-4 text-tp-blue" /> Manual Backtest
+            <PlayCircle className="h-4 w-4 text-tp-blue" /> Manual Desk
           </button>
           <button
             onClick={() => setSheet("quick")}
@@ -100,7 +104,7 @@ export function ProvingPage() {
         </div>
       </header>
 
-      {view === "tournament" ? <Tournament /> : view === "live" ? <LivePanel /> : <TestsHome onNew={() => setSheet("quick")} onTemplate={fromTemplate} />}
+      {view === "manual" ? <ManualSimTab /> : view === "tournament" ? <Tournament /> : view === "live" ? <LivePanel /> : <TestsHome onNew={() => setSheet("quick")} onTemplate={fromTemplate} />}
 
       {sheet === "quick" && <QuickStart onCreate={create} onClose={() => setSheet(null)} onAdvanced={() => setSheet("advanced", { replace: true })} />}
       {sheet === "advanced" && <NewTest onCreate={create} onClose={() => setSheet(null)} />}

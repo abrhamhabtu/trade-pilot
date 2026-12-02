@@ -35,6 +35,17 @@ export interface CustomLevel {
   color?: string;
 }
 
+export interface InteractiveBracket {
+  mode: "live" | "preview";
+  side: "long" | "short";
+  qty: number;
+  pointValue: number;
+  entry: number;
+  stop: number;
+  target: number;
+  openPnl?: number;
+}
+
 export interface ChartOverlays {
   vwap?: boolean;
   /** Overnight VWAP (18:00–09:30 ET), frozen at NY open (purple). */
@@ -130,6 +141,12 @@ export function VisionChart({
   news = [],
   overlays,
   onAddLevel,
+  bracket,
+  onDragStop,
+  onDragTarget,
+  onMoveToBe,
+  onBracketAction,
+  onDismissBracket,
 }: {
   bars: Bar[];
   sym: VisionSymbol;
@@ -156,6 +173,13 @@ export function VisionChart({
   overlays?: ChartOverlays;
   /** Called when drawMode is enabled and the user clicks a price on the chart. */
   onAddLevel?: (price: number) => void;
+  /** TopstepX / TradingView-style draggable TP & SL bracket (live position or pre-entry preview). */
+  bracket?: InteractiveBracket | null;
+  onDragStop?: (price: number) => void;
+  onDragTarget?: (price: number) => void;
+  onMoveToBe?: () => void;
+  onBracketAction?: () => void;
+  onDismissBracket?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -618,6 +642,234 @@ export function VisionChart({
       <div ref={box} className="absolute inset-0" />
       {geo && bars.length > 0 && <Overlay geo={geo} bars={bars} sym={sym} scan={scan} setup={setup} full={full} phase={phase} position={position} closed={closed ?? null} fmt={fmt} view={view} levels={levels} sessions={sym.kind === "futures" && layers(view).sessions} modeLabel={!!label} others={others} onPromote={onPromote} riskNote={riskNote} news={news} overlays={overlays} />}
       {geo && bars.length > 0 && review && <ReviewOverlay geo={geo} bars={bars} r={review} fmt={fmt} />}
+      {geo && bracket && (
+        <DraggableBracketOverlay
+          geo={geo}
+          boxRef={box}
+          candlesRef={candles}
+          sym={sym}
+          fmt={fmt}
+          bracket={bracket}
+          onDragStop={onDragStop}
+          onDragTarget={onDragTarget}
+          onMoveToBe={onMoveToBe}
+          onAction={onBracketAction}
+          onDismiss={onDismissBracket}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * TopstepX / TradingView-style draggable on-chart Take Profit & Stop Loss bracket handles.
+ * Works both before entry (preview mode) and during a live open trade.
+ */
+function DraggableBracketOverlay({
+  geo,
+  boxRef,
+  candlesRef,
+  sym,
+  fmt,
+  bracket,
+  onDragStop,
+  onDragTarget,
+  onMoveToBe,
+  onAction,
+  onDismiss,
+}: {
+  geo: Geo;
+  boxRef: React.RefObject<HTMLDivElement | null>;
+  candlesRef: React.RefObject<ISeriesApi<"Candlestick"> | null>;
+  sym: VisionSymbol;
+  fmt: (n: number) => string;
+  bracket: InteractiveBracket;
+  onDragStop?: (price: number) => void;
+  onDragTarget?: (price: number) => void;
+  onMoveToBe?: () => void;
+  onAction?: () => void;
+  onDismiss?: () => void;
+}) {
+  const [dragging, setDragging] = useState<"tp" | "sl" | null>(null);
+  const { plotW, y } = geo;
+  const yEntry = y(bracket.entry);
+  const yTp = y(bracket.target);
+  const ySl = y(bracket.stop);
+
+  if (yEntry == null || yTp == null || ySl == null || plotW <= 0) return null;
+
+  const isLong = bracket.side === "long";
+  const dir = isLong ? 1 : -1;
+  const riskPts = Math.max(sym.tick, (bracket.entry - bracket.stop) * dir);
+  const rewardPts = Math.max(sym.tick, (bracket.target - bracket.entry) * dir);
+  const rr = rewardPts / riskPts;
+  const riskUsd = Math.round(riskPts * bracket.qty * bracket.pointValue);
+  const rewardUsd = Math.round(rewardPts * bracket.qty * bracket.pointValue);
+
+  const handlePointer = (which: "tp" | "sl", clientY: number) => {
+    const el = boxRef.current;
+    const cs = candlesRef.current;
+    if (!el || !cs) return;
+    const rect = el.getBoundingClientRect();
+    const localY = Math.max(8, Math.min(rect.height - 28, clientY - rect.top));
+    const px = cs.coordinateToPrice(localY);
+    if (px == null || !Number.isFinite(px)) return;
+    const snapped = Math.round(px / sym.tick) * sym.tick;
+    if (which === "tp") {
+      if ((isLong && snapped <= bracket.entry + sym.tick) || (!isLong && snapped >= bracket.entry - sym.tick)) return;
+      onDragTarget?.(snapped);
+    } else {
+      if ((isLong && snapped >= bracket.entry - sym.tick) || (!isLong && snapped <= bracket.entry + sym.tick)) return;
+      onDragStop?.(snapped);
+    }
+  };
+
+  const clampY = (val: number) => Math.max(14, Math.min(geo.h - 38, val));
+  const tpTop = Math.min(yEntry, yTp);
+  const tpH = Math.max(1, Math.abs(yTp - yEntry));
+  const slTop = Math.min(yEntry, ySl);
+  const slH = Math.max(1, Math.abs(ySl - yEntry));
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden select-none">
+      {/* Shaded TP / SL zones + horizontal lines */}
+      <svg width={plotW} height={geo.h} className="absolute left-0 top-0">
+        <rect x={0} y={tpTop} width={plotW} height={tpH} fill="rgba(34, 197, 94, 0.10)" />
+        <rect x={0} y={slTop} width={plotW} height={slH} fill="rgba(239, 68, 68, 0.10)" />
+        <line x1={0} x2={plotW} y1={yTp} y2={yTp} stroke="#22c55e" strokeWidth={dragging === "tp" ? 2 : 1.5} strokeDasharray="5 4" />
+        <line x1={0} x2={plotW} y1={yEntry} y2={yEntry} stroke={isLong ? "#38bdf8" : "#fb7185"} strokeWidth={1.5} />
+        <line x1={0} x2={plotW} y1={ySl} y2={ySl} stroke="#ef4444" strokeWidth={dragging === "sl" ? 2 : 1.5} strokeDasharray="5 4" />
+      </svg>
+
+      {/* Draggable TP Handle Pill */}
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDragging("tp");
+        }}
+        onPointerMove={(e) => {
+          if (dragging !== "tp") return;
+          e.stopPropagation();
+          handlePointer("tp", e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (dragging === "tp") {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+            setDragging(null);
+          }
+        }}
+        style={{ top: clampY(yTp) - 14, left: Math.max(12, plotW - 268) }}
+        title="Drag up or down to adjust Take Profit"
+        className={clsx(
+          "pointer-events-auto absolute flex h-7 cursor-ns-resize items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.75)] transition-colors",
+          dragging === "tp"
+            ? "border-[#4ade80] bg-[#14532d] text-white ring-2 ring-[#4ade80]/50"
+            : "border-[#22c55e]/70 bg-[#0c2617]/95 text-[#86efac] hover:border-[#4ade80] hover:bg-[#14532d]/95 hover:text-white",
+        )}
+      >
+        <span className="text-[12px] leading-none opacity-80">↕</span>
+        <span>TP</span>
+        <span className="text-white">+{rewardUsd.toLocaleString("en-US")}$</span>
+        <span className="rounded bg-[#22c55e]/20 px-1 text-[10px] text-[#4ade80]">{rr.toFixed(2)}R</span>
+        <span className="text-[10px] text-white/65">{fmt(bracket.target)}</span>
+      </div>
+
+      {/* Entry Action Pill (Buy/Sell in preview, or Live P&L + BE + Close in live mode) */}
+      <div
+        style={{ top: clampY(yEntry) - 14, left: Math.max(12, plotW - 248) }}
+        className="pointer-events-auto absolute flex h-7 items-center gap-1 rounded-lg border border-white/20 bg-[#13161d]/95 px-2 font-mono text-[11px] font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.75)]"
+      >
+        {bracket.mode === "preview" ? (
+          <>
+            <button
+              type="button"
+              onClick={onAction}
+              className={clsx(
+                "rounded px-2 py-0.5 font-sans text-[11px] font-bold transition",
+                isLong ? "bg-[#22c55e] text-black hover:brightness-110" : "bg-[#ef4444] text-white hover:brightness-110",
+              )}
+            >
+              {isLong ? `Buy ${bracket.qty}` : `Sell ${bracket.qty}`}
+            </button>
+            <span className="px-1 text-[10.5px] text-zinc-300">@ {fmt(bracket.entry)}</span>
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                title="Hide bracket preview"
+                className="ml-0.5 rounded px-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                ×
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <span className={clsx("rounded px-1.5 py-0.5 text-[10px] uppercase", isLong ? "bg-[#22c55e]/20 text-[#4ade80]" : "bg-[#ef4444]/20 text-[#fca5a5]")}>
+              {isLong ? "L" : "S"} {bracket.qty}
+            </span>
+            <span className={clsx("px-1 tabular-nums", (bracket.openPnl ?? 0) >= 0 ? "text-[#4ade80]" : "text-[#fca5a5]")}>
+              {(bracket.openPnl ?? 0) >= 0 ? "+" : "-"}${Math.abs(Math.round(bracket.openPnl ?? 0)).toLocaleString("en-US")}
+            </span>
+            {onMoveToBe && (
+              <button
+                type="button"
+                onClick={onMoveToBe}
+                title="Move Stop Loss to Break-Even"
+                className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200 transition hover:bg-white/20 hover:text-white"
+              >
+                BE
+              </button>
+            )}
+            {onAction && (
+              <button
+                type="button"
+                onClick={onAction}
+                title="Close position at market (X)"
+                className="rounded bg-[#ef4444]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fca5a5] transition hover:bg-[#ef4444] hover:text-white"
+              >
+                ×
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Draggable SL Handle Pill */}
+      <div
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDragging("sl");
+        }}
+        onPointerMove={(e) => {
+          if (dragging !== "sl") return;
+          e.stopPropagation();
+          handlePointer("sl", e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (dragging === "sl") {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+            setDragging(null);
+          }
+        }}
+        style={{ top: clampY(ySl) - 14, left: Math.max(12, plotW - 252) }}
+        title="Drag up or down to adjust Stop Loss"
+        className={clsx(
+          "pointer-events-auto absolute flex h-7 cursor-ns-resize items-center gap-1.5 rounded-lg border px-2.5 font-mono text-[11px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.75)] transition-colors",
+          dragging === "sl"
+            ? "border-[#f87171] bg-[#7f1d1d] text-white ring-2 ring-[#f87171]/50"
+            : "border-[#ef4444]/70 bg-[#2b0d10]/95 text-[#fca5a5] hover:border-[#f87171] hover:bg-[#7f1d1d]/95 hover:text-white",
+        )}
+      >
+        <span className="text-[12px] leading-none opacity-80">↕</span>
+        <span>SL</span>
+        <span className="text-white">-{riskUsd.toLocaleString("en-US")}$</span>
+        <span className="text-[10px] text-white/65">{fmt(bracket.stop)}</span>
+      </div>
     </div>
   );
 }
@@ -965,7 +1217,7 @@ function Overlay({
     for (const c of chips) obstacles.push({ x: c.cx - 11, y: c.cy - 11, w: 22, h: 22, weight: HARD });
 
     const labels: (Label & { text: string; kind: string })[] = [];
-    if (closed && Date.now() - closed.closedAt < 90_000 && y(closed.exit) != null) {
+    if (closed && Date.now() - closed.closedAt < 4_000 && y(closed.exit) != null) {
       const big = `${closed.pnl >= 0 ? "+" : "-"}$${Math.abs(closed.pnl).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       const tag = `${closed.reason === "target" ? "TP hit" : closed.reason === "stop" ? "SL hit" : "Closed"} ${closed.pnl >= 0 ? "+" : "-"}$${Math.abs(closed.pnl).toFixed(2)}`;
       const up = closed.side === "long";
