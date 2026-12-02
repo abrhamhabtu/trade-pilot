@@ -1946,6 +1946,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'Short: sellers retake New York VWAP, then price breaks the opening range low into previous structure',
       'If ES shows VWAP outside the range, the NQ long is not worth it (his live walkthrough)',
       'Signal can come hours into the session, not just at the open',
+      'Long variant from the second reel: first break of the opening range LOW, then a close back above NY VWAP on the first buyer control, stop at the low, target the opening range HIGH',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -1984,6 +1985,14 @@ export const tradingStrategies: PlaybookStrategy[] = [
         exit: 'Play it down into previous structure.',
         result: 'Sell the range break only when the short double break is true',
       },
+      {
+        title: 'The double break pays again: long from the range low',
+        description: 'From the second reel, the concrete long variant with a defined stop and target.',
+        setup: 'All sellers at the open, NQ down about 300 points. First break of the opening range low.',
+        entry: 'Wait for a close back above the blue NY VWAP, the first time buyers take control that day.',
+        exit: 'Stop at the low. Target the opening range high.',
+        result: 'Same trade as the Wednesday example; it simply took longer to play out',
+      },
     ],
     tips: [
       'The filter is everything: VWAP must be inside the opening range, or the break is not a double break',
@@ -2012,7 +2021,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'He skipped the first trade of the day at 12:30 Monday to set the tone for the week',
     ],
     openQuestions: [
-      'Exact stop placement and R target for the double break are not fully specified in this clip',
+      'The first clip leaves the stop unspecified; the second reel pins it down: stop at the low, target the opening range high',
     ],
     seed: {
       videos: [
@@ -2022,6 +2031,13 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/DeZ4DRhiYox/',
           notes:
             'Evan Dyer (itsevandyer). The double break long requires price to break the opening range high AND clear New York VWAP with VWAP inside the range. He passed on a live long because ES NY VWAP broke outside the opening range low; the NQ VWAP break was short lived (ES held overnight VWAP, lower high) and both came back down. With VWAP outside the range, only shorts: wait for sellers to retake NY VWAP and play down into previous structure. Discipline: he skipped the 12:30 Monday first trade to set the tone (one trade does not define your week). Teaches live on ASFX TV.',
+        },
+        {
+          id: 'vid-vwap-double-break-2',
+          title: 'The double break pays again — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/DgQK6qJi_rd/',
+          notes:
+            'Evan Dyer (itsevandyer), 131 likes, 57s. The double break pays again. Context: all sellers at the open, NQ down about 300 points, and he still made money long. The setup: first break of the opening range LOW, then wait for a close back above the blue New York VWAP, then buyers take control for the first time that day. Stop at the low, target the opening range HIGH. He notes it is the exact same trade as Wednesday (break of ORL plus close above NY VWAP, trade to ORH); today simply took longer to play out. CTA: join the free ASFX TV stream. This clip pins down the stop (the low) and the target (the opening range high) for the long variant.',
         },
       ],
     },
