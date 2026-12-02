@@ -3082,6 +3082,7 @@ indicator("Failed Auction", overlay=true)
       'SPY and QQQ agree on direction',
       'The option spread is tight (a few cents) and you are entering with a limit order',
       'It is before 2:00 PM ET, so the option still has time to work',
+      'Split the legs when the setup allows: options for the move into VWAP (the wrong side of it), futures only after VWAP breaks (his rule: no futures on the wrong side of VWAP)',
     ],
     exitRules: [
       'Exit if premium is down 50% from your fill',
@@ -3113,6 +3114,7 @@ indicator("Failed Auction", overlay=true)
       'Slightly in the money holds value better when the move is slow',
       'If the spread is wider than about 5% of the premium, pick a different strike',
       'Paper trade it for twenty trades before using real money',
+      'Take the opening range high when the plan says so, even if you wanted the overnight VWAP; the trend being bearish does not change the double break exit',
     ],
     commonMistakes: [
       'Buying far out-of-the-money options because they are cheap',
@@ -3121,6 +3123,24 @@ indicator("Failed Auction", overlay=true)
       'Sizing by number of contracts instead of dollars at risk',
       'Adding to a loser because the option is "on sale"',
     ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-opt-vwap-db-fade',
+          title: 'Easy fade of the shorts — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/DgLOUA8CpIL/',
+          notes:
+            'Evan Dyer (itsevandyer), 62s. Every amateur was chasing shorts, so he faded them and went long. First break of the opening range low trapped the amateurs; he waited for buyers to step in and traded it up to New York VWAP. That leg was on OPTIONS, a two-minute trade, because sellers could still step in there, so he secured profit. Then once buyers broke back above NY VWAP he got long again, this time on FUTURES, using the clean double break: let the first break wipe out the amateurs, get on the other side of VWAP, trade to the opening range high. His rule of thumb: he will not trade futures on the wrong side of VWAP, but he can play that side with options. $500 in about two minutes on the options leg. Sponsored segment for Vanquish (code ASFX).',
+        },
+        {
+          id: 'vid-opt-vwap-db-plan',
+          title: 'Trade presented just how I wanted — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/DgK_TBECgoO/',
+          notes:
+            'Evan Dyer (itsevandyer), 59s. Made over $6,700 on the double break long while everyone chased shorts. All sellers overnight, NQ down 4%, but he does not chase a short down there. He waited for the opening range to set, then for the break of the bottom, then for buyers to reclaim back above New York VWAP, and traded it to the opening range high. He wanted NQ to run to the overnight VWAP, but the double break plan says get out at the opening range high, so he did. Trend was bearish and he still made money long to the other side of the range. Discipline point: do not give in to FOMO chasing shorts away from VWAP; wait for the double break and you can be done by 10am.',
+        },
+      ],
+    },
   },
   {
     id: 'opt-orb-0dte',
