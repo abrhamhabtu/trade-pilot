@@ -76,6 +76,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'asia-session-gold-popoff': 'Asia Session',
   'asia-session-topdown': 'Asia Session',
   'trade-like-a-fisherman': 'Trading Plan',
+  'no-stops-size-instead': 'Trading Plan',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -102,6 +103,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'asia-session-gold-popoff': { dir: 'Long', variant: 2 },
   'asia-session-topdown': { dir: 'Long', variant: 1 },
   'trade-like-a-fisherman': { dir: 'Long', variant: 0 },
+  'no-stops-size-instead': { dir: 'Short', variant: 1 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -140,6 +142,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'asia-session-gold-popoff': 'Box the 4:15 candle, trade the pop-off',
   'asia-session-topdown': 'Daily context, 4h bias, 15m and 5m entry',
   'trade-like-a-fisherman': 'Check the weather, fish the proven spots, wait',
+  'no-stops-size-instead': 'Protect with allocation and size, not with stops',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -2793,6 +2796,135 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/DgaCeVilAaV/',
           notes:
             'Raghee Horner, 69s, 227 likes. Five fishing rules for trading. 1) Check the weather: review the overnight session and mark its highs and lows before the open. 2) Fish where they were biting: use a level price has already bounced from two or three times, with volume. 3) Wait for the fish: do not chase price, let it come to your level. 4) Do not yank at the first nibble: when price reaches the level, wait for the reaction instead of jumping in. 5) Stay home in a storm: big news, economic events, FOMC speakers, geopolitical headlines or rumors mean sitting out can be the best move. She closes with: good fishermen do not go out without a plan, and neither should you. Frame it as pre-market discipline, not an entry system.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'no-stops-size-instead',
+    name: 'No Stops, Size Instead (Titans of Tomorrow)',
+    description:
+      'Contrarian risk view from a podcast clip: stop losses stop you out at the bottom, so protect yourself with allocation and trade size instead. Advanced, and not prop-firm safe without a hard disaster stop.',
+    difficulty: 'Advanced',
+    timeframe: 'Any timeframe',
+    winRate: 55,
+    riskReward: 'N/A — risk philosophy',
+    marketCondition: 'All markets (discretionary, not prop firm)',
+    overview:
+      'A short clip from the Titans of Tomorrow podcast, reposted by socrates.the.trader. The speaker argues that nobody should ever use a stop loss: stops are a horrible product, they stop you out at the bottom almost every time, and they never really save money. He says he has held this view for 40 years. The reasoning he gives is that when you are selling the bottom, you probably want to be buying, and that when you are forced out, things change. His conclusion is that there is only one way to protect yourself as an active trader: allocation and trade size. That is it. Treat this as a philosophy to understand, not a rule to copy. It directly conflicts with prop firm maximum loss limits and with the 7-loss sizing card in this app, and with any account where a single adverse move can end you. The salvageable idea is real: position size is the primary risk control, and a stop is only as good as the size that lets you survive the noise around it. If you adopt any of this, keep a hard disaster stop for prop accounts and never average into a loser.',
+    glossary: [
+      { term: 'Allocation', meaning: 'How much of your capital is assigned to a trade or a theme. The speaker treats this as the real risk control.' },
+      { term: 'Trade size', meaning: 'The number of contracts or shares. Size determines the dollar impact of being wrong.' },
+      { term: 'Stop loss', meaning: 'A resting order that exits at a set price. The speaker calls it a product that stops you out at the bottom.' },
+      { term: 'Selling the bottom', meaning: 'Being forced out at the worst price, which is the failure mode he attributes to stops.' },
+      { term: 'Disaster stop', meaning: 'A wide, hard invalidation level kept for catastrophic protection even if you dislike tight stops.' },
+    ],
+    anatomy: [
+      {
+        title: 'The claim',
+        points: [
+          'Nobody should ever use a stop loss, in his view.',
+          'Stops stop you out at the bottom almost every time.',
+          'He says they never really save money.',
+        ],
+      },
+      {
+        title: 'The reasoning',
+        points: [
+          'Being forced out at the low often means you sell what you should be buying.',
+          'Forced exits change the situation rather than protect it.',
+          'He has held the view for four decades.',
+        ],
+      },
+      {
+        title: 'The alternative',
+        points: [
+          'Protection comes from allocation and trade size.',
+          'Size the position so being wrong is survivable.',
+          'That is the whole risk system in this clip.',
+        ],
+      },
+      {
+        title: 'The adaptation for real accounts',
+        points: [
+          'Prop firm accounts still need a hard loss limit; a breach ends the account.',
+          'Use a wide disaster stop plus small size rather than no stop at all.',
+          'Never use this as permission to average into a losing position.',
+        ],
+      },
+    ],
+    entryRules: [
+      'No entry rules here: this is a risk philosophy, not a setup',
+      'Decide allocation and trade size before the trade, not after it goes against you',
+      'Size so a full adverse move is survivable without a tight stop',
+      'Define what would invalidate the thesis, and act on that rather than on noise',
+    ],
+    exitRules: [
+      'Exit when the thesis changes, not when a tight stop is clipped by noise',
+      'De-risk by reducing allocation if the position becomes too large for the volatility',
+      'On prop accounts, keep a hard disaster stop regardless of this philosophy',
+    ],
+    riskManagement: [
+      'Position size is the primary risk control; this is the useful part of the clip',
+      'No stop plus large size is how accounts die; no stop only works with very small size',
+      'Prop firm maximum loss limits make a raw no-stop approach unsafe',
+      'Never average into a loser under the banner of no stops',
+      'The claim is unverified and the speaker is not identified in the repost',
+    ],
+    examples: [
+      {
+        title: 'The argument as stated',
+        description: 'What the clip actually says.',
+        setup: 'Active trader using stop losses.',
+        entry: 'Remove the stop; rely on allocation and trade size.',
+        exit: 'Exit when the thesis changes.',
+        result: 'His stated approach; high risk if size is not genuinely small',
+      },
+      {
+        title: 'The safe adaptation',
+        description: 'How to use the idea without blowing up.',
+        setup: 'Normal account or prop account with a drawdown limit.',
+        entry: 'Take a smaller size than a stop-based plan would allow, so noise does not force you out.',
+        exit: 'Hard disaster stop beyond the invalidation point, plus thesis-based exit.',
+        result: 'Keeps the sizing insight while respecting hard risk limits',
+      },
+    ],
+    tips: [
+      'Take the sizing lesson, not the no-stop rule',
+      'A stop that gets clipped by noise usually means the size was too big for the stop distance',
+      'If you trade prop firms, the MLL is the stop whether you like it or not',
+      'Test the idea on paper first: log how often a wide invalidation beats a tight stop',
+      'Cross-check against the 7-Loss Sizing card, which is the safer formulation of the same instinct',
+    ],
+    commonMistakes: [
+      'Copying no-stop trading with full size',
+      'Averaging down because there is no stop',
+      'Ignoring a prop firm drawdown limit',
+      'Confusing a wide invalidation with no risk plan at all',
+      'Treating a 36-second podcast excerpt as a complete risk system',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/Dgdu6gEyQVm/',
+      title: 'socrates.the.trader repost — no stop losses, size instead (Titans of Tomorrow podcast clip)',
+    },
+    sourceClaims: [
+      'Nobody should ever use a stop loss; he has said so for 40 years',
+      'Stops stop you out at the bottom almost every time and do not save money',
+      'When you are selling the bottom you probably want to be buying',
+      'The only protection for an active trader is allocation and trade size',
+    ],
+    openQuestions: [
+      'The speaker is not identified in the repost; the caption credits the Titans of Tomorrow podcast',
+      'The 40-year claim and the no-stop rule are unverified and conflict with prop firm loss limits',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-no-stops-size-instead',
+          title: 'Nobody should ever use a stop loss — Titans of Tomorrow clip (reposted by socrates.the.trader)',
+          url: 'https://www.instagram.com/reel/Dgdu6gEyQVm/',
+          notes:
+            'Instagram reel by socrates.the.trader (Socrates Dimataris), 36s, 2,065 likes. Repost of an interview clip credited to @titansoftomorrowpodcast. The speaker says nobody should ever use a stop loss: it is a horrible product, stops you out at the bottom almost every time, and never really saves money. He has held the view for 40 years. His reasoning: when you are selling the bottom you probably want to be buying, and forced exits change things. His only protection for an active trader is allocation and trade size. Treat as a risk philosophy with heavy caveats: prop firm accounts still require a hard loss limit, and no-stop trading only survives with genuinely small size.',
         },
       ],
     },
