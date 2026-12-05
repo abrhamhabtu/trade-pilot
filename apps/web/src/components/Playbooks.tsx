@@ -1960,6 +1960,8 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'Take the clean trade and do not force a second',
       'Discipline: no-trade is a result — he passed at 12:30 Monday to set the tone for the week',
       'Counter-trend long: when a strong 5-minute push runs into VWAP on a bearish day, trim or move to breakeven; do not let a good entry reverse into a loss',
+      'If a VWAP sits between your entry and the opening range high, take the base hit at the VWAP instead of hoping price trades through it; re-enter if the move sustains',
+      'A second-side break can be a small pin and the setup still counts; confirm both sides broke, then manage the position',
     ],
     riskManagement: [
       'The main risk is the false double break (VWAP outside the range) — skip it',
@@ -3304,6 +3306,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/DgfQa3ICs4P/',
           notes:
             'Evan Dyer (itsevandyer), 68s, 40 likes. Walkthrough of his VTC indicator, with real setup mechanics. Opening range set, clear break of the upside, and once price action gets a CLOSE BENEATH New York VWAP the double break flips and is in play: "we took out the upside, let us go get the downside." The indicator tags the entry candle, the stop and the target. When the trade fulfils you get a check mark showing the double break won and is now off the table. Key rule: once it has double broken it cannot double break again, so it is one per side. Dashboard view: ES showed a green dot (setup still open) while NQ already had the check, so if you still need a trade you look at the other chart. Indicator paints VWAPs and key levels and reports when setups are live, won or lost. CTA: asfx.biz/indicator.',
+        },
+        {
+          id: 'vid-vwap-double-break-5',
+          title: 'Take the base hit before the market takes it back — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/Dgfqe-ahByQ/',
+          notes:
+            'Evan Dyer (itsevandyer), 75s, 18 likes. Exit management when a VWAP sits between entry and target. His exit was not at the opening range high, it was at the overnight VWAP, because he refuses to guess or hope that price trades through a VWAP. Bearish open, sellers could step in or find resistance, then price might pop higher, so when he got a clean push right to VWAP in about three minutes he did something: took the base hit. If he had not, the stall and reversal would have left him hoping, please go back up, I will close it the second time, which is the story you tell yourself when you abandon the exit plan. If price does continue higher, he can re-enter when the longs sustain. The indicator still marked the double break a win: the second break at the opening range was a small pin, but it did break both sides that day, VWAP held, and lower highs continued the downtrend. He was pleased with the win because it could have reversed and bitten him.',
         },
       ],
     },
