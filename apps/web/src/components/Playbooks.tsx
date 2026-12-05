@@ -1950,6 +1950,9 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'If ES shows VWAP outside the range, the NQ long is not worth it (his live walkthrough)',
       'Signal can come hours into the session, not just at the open',
       'Long variant from the second reel: first break of the opening range LOW, then a close back above NY VWAP on the first buyer control, stop at the low, target the opening range HIGH',
+      'Both sides can present in one session: take out the opening range high, then a close beneath NY VWAP flips it into the short double break',
+      'One double break per side: once it has won, it cannot double break again, so the setup is off the table',
+      'If your main chart already banked its double break, check the companion index (NQ vs ES) for a setup that is still live',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -3294,6 +3297,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/DgXeQbhilJm/',
           notes:
             'Evan Dyer (itsevandyer), 63s, 29 likes. Trade management on a double break long that did not work: ES bearish open, entry was the close above New York VWAP, stop at the low, target the opening range high. It came close but never broke the ORH, so the indicator marked it a loss. His point: you should not actually lose money on that setup. Price pushed hard into VWAP, the left side was bearish and could keep making lower highs, so when you get a strong five-minute push up into VWAP on a counter-trend long you must do something: trim the trade, move to breakeven, do not let a good entry turn around on you. Long on a bearish day against VWAP alignment is the tougher direction, so manage it more aggressively.',
+        },
+        {
+          id: 'vid-vwap-double-break-4',
+          title: 'Start trading the VTC indicator yourself — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/DgfQa3ICs4P/',
+          notes:
+            'Evan Dyer (itsevandyer), 68s, 40 likes. Walkthrough of his VTC indicator, with real setup mechanics. Opening range set, clear break of the upside, and once price action gets a CLOSE BENEATH New York VWAP the double break flips and is in play: "we took out the upside, let us go get the downside." The indicator tags the entry candle, the stop and the target. When the trade fulfils you get a check mark showing the double break won and is now off the table. Key rule: once it has double broken it cannot double break again, so it is one per side. Dashboard view: ES showed a green dot (setup still open) while NQ already had the check, so if you still need a trade you look at the other chart. Indicator paints VWAPs and key levels and reports when setups are live, won or lost. CTA: asfx.biz/indicator.',
         },
       ],
     },
