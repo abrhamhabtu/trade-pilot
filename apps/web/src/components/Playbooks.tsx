@@ -78,6 +78,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'trade-like-a-fisherman': 'Trading Plan',
   'no-stops-size-instead': 'Trading Plan',
   'liquidity-sweep-fvg': 'Liquidity Sweeps',
+  'losing-streak-probability': 'Trading Plan',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -106,6 +107,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'trade-like-a-fisherman': { dir: 'Long', variant: 0 },
   'no-stops-size-instead': { dir: 'Short', variant: 1 },
   'liquidity-sweep-fvg': { dir: 'Long', variant: 2 },
+  'losing-streak-probability': { dir: 'Short', variant: 0 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -146,6 +148,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'trade-like-a-fisherman': 'Check the weather, fish the proven spots, wait',
   'no-stops-size-instead': 'Protect with allocation and size, not with stops',
   'liquidity-sweep-fvg': 'Sweep the equal lows, confirm, then fill the gap',
+  'losing-streak-probability': 'Losing streaks are math, not a broken system',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -3061,6 +3064,135 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/DggC8DElBHa/',
           notes:
             'Raghee Horner, 57s, 192 likes. Liquidity sweep plus FVG from scratch: 1) find equal lows where stop-loss orders build up. 2) wait for the sweep below the lows, which grabs momentum traders. 3) price moves back up. 4) check the overall trend first: a downtrend can follow through, chop often re-enters the range. 5) find the fair value gap if there is one, or a Marubozu candle where price action is likely to exhaust. 6) wait for confirmation, a break above the previous swing high. 7) wait for price to return to the gap and show signs of buying. Key warning: often the first breaks are the liquidity sweeps suckering traders in.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'losing-streak-probability',
+    name: 'Losing Streak Math (Sir Pickle)',
+    description:
+      'Probability chart: at a 50% win rate, a 5-loss streak inside 100 trades is about 80%, and 3 in a row is near certain. Streaks are math, not proof your system is broken.',
+    difficulty: 'Beginner',
+    timeframe: '100-trade sample',
+    winRate: 50,
+    riskReward: 'N/A — streak math',
+    marketCondition: 'All markets',
+    overview:
+      'Lucas (Sir Pickle) walks through a probability chart showing the chance of at least X consecutive losing trades inside a 100-trade period, by win rate. At a 50% win rate his chart reads about 99% for three losses in a row, about 96% for four, and 79.36% for five, which is damn near 80%. His point: people panic after two losses and start strategy hopping, watching other YouTube videos to find out what is wrong, when a three-loss streak at a coin-flip win rate is essentially guaranteed to happen in a 100-trade sample. The chart is a call for emotional resiliency: if the system is tried and proven, keep following it, because over the long run the numbers play out in your favor. That is why most traders fail, in his view: they cannot stomach the inevitable losing streaks. I verified the math independently: an exact dynamic program gives 99.97% for three, 97.27% for four, 81.01% for five, and 4.41% for ten consecutive losses at 50% over 100 trades, which is close to his chart and matches the Law of 10 card.',
+    glossary: [
+      { term: 'Losing streak', meaning: 'A run of consecutive losses. Streaks are a normal statistical outcome, not necessarily a broken edge.' },
+      { term: 'Win rate', meaning: 'The share of trades that win. At 50%, losses are as likely as wins.' },
+      { term: '100-trade sample', meaning: 'A large enough sample to judge a strategy, unlike a handful of trades.' },
+      { term: 'Strategy hopping', meaning: 'Abandoning a system after a normal drawdown and jumping to another one, which restarts the learning curve.' },
+      { term: 'Emotional resiliency', meaning: 'The ability to keep executing a proven plan through an expected losing streak.' },
+    ],
+    anatomy: [
+      {
+        title: 'Read the chart',
+        points: [
+          'Rows are win rates, columns are streak lengths.',
+          'The cell is the chance of seeing at least that many losses in a row within 100 trades.',
+          'The lower your win rate, the more certain the streaks.',
+        ],
+      },
+      {
+        title: 'See how normal the streaks are',
+        points: [
+          'At 50% win rate, three in a row is about 99%.',
+          'Four in a row is about 96%.',
+          'Five in a row is about 80%, which is close to a coin flip that it happens at all.',
+        ],
+      },
+      {
+        title: 'Separate variance from a broken system',
+        points: [
+          'A streak inside a proven system is variance, not evidence of failure.',
+          'Strategy hopping resets your sample and your learning.',
+          'Judge the system over 100 trades, not over five.',
+        ],
+      },
+      {
+        title: 'Build the stomach for it',
+        points: [
+          'Size so the streak is survivable; this is where the 7-loss sizing and Law of 10 cards connect.',
+          'Keep executing the plan while the streak plays out.',
+          'Let the long-run numbers work.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Judge performance over a 100-trade sample, not a handful of trades',
+      'Expect a 3-loss streak at 50% win rate: it is about 99% likely in 100 trades',
+      'Expect a 5-loss streak at 50% win rate: it is about 80% likely',
+      'Pre-decide that a normal streak is not a reason to change the system',
+    ],
+    exitRules: [
+      'Do not abandon a tried and proven system because of a normal losing streak',
+      'Change a system only on evidence across the full sample, not on emotion mid-streak',
+      'Reduce size if the streak is threatening your account, but keep the process',
+    ],
+    riskManagement: [
+      'Streak math is the argument for smaller size: you must survive 5 to 10 losses in a row',
+      'Pair this with the 7-Loss Sizing card so a normal streak cannot end the account',
+      'The Law of 10 card gives the same result from the other direction: 10 straight losses at 50% is about 4.4% in 100 trades',
+      'Emotional survival is a risk parameter, not a personality trait',
+    ],
+    examples: [
+      {
+        title: 'The 50% win rate chart',
+        description: 'His numbers, at 100 trades.',
+        setup: 'Coin-flip win rate, 100 trades.',
+        entry: 'No trade rules; this is expectancy math.',
+        exit: 'Not applicable.',
+        result: '3 losses ~99%, 4 ~96%, 5 ~79.36%; exact DP gives 99.97, 97.27 and 81.01',
+      },
+      {
+        title: 'The strategy hopper',
+        description: 'The failure mode he describes.',
+        setup: 'Two or three losses in a row.',
+        entry: 'Abandon the system, watch more videos, switch strategies.',
+        exit: 'Restart the sample and the learning curve.',
+        result: 'Confidence lost over a statistically guaranteed event',
+      },
+    ],
+    tips: [
+      'Screenshot the chart and keep it where you trade',
+      'Two losses in a row is nothing; three at a coin flip is near certain over 100 trades',
+      'Judge the edge over the sample, not over the streak',
+      'Use size, not hope, to survive the streak',
+      'This is the psychology twin of the Law of 10 and 7-Loss Sizing cards',
+    ],
+    commonMistakes: [
+      'Strategy hopping after a normal losing streak',
+      'Treating three losses as proof the edge is gone',
+      'Judging a system on 5 or 10 trades',
+      'Sizing so a 5-loss streak is account-threatening',
+      'Looking for a new indicator instead of reviewing the sample',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/Dgk-_Aiy7yt/',
+      title: 'Lucas | Sir Pickle — this will shift your entire perspective about trading (IG reel)',
+    },
+    sourceClaims: [
+      'Chart shows probability of at least X consecutive losses within a 100-trade period, by win rate',
+      'At 50% win rate: 3 losses ~99%, 4 ~96%, 5 ~79.36%',
+      'People panic after two losses and start strategy hopping',
+      'Most traders fail because they lack the emotional resiliency for inevitable losing streaks',
+      'If the system is tried and proven, keep following it and the long-run numbers play out',
+    ],
+    openQuestions: [
+      'His chart numbers differ slightly from an exact calculation: 99.97% for 3, 97.27% for 4 and 81.01% for 5 at 50% over 100 trades',
+      'The chart methodology is not shown, so treat the exact figures as approximate',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-losing-streak-probability',
+          title: 'This will shift your entire perspective about trading — Sir Pickle (IG reel)',
+          url: 'https://www.instagram.com/reel/Dgk-_Aiy7yt/',
+          notes:
+            'Lucas (Sir Pickle), 2m06s, 299 likes. Probability chart of at least X consecutive losing trades within 100 trades, by win rate. At 50% win rate his chart shows about 99% for 3 losses in a row, 96% for 4, and 79.36% for 5. People freak out after two losses and start strategy hopping; his point is that streaks are statistically inevitable and most traders fail because they cannot stomach them. If the system is tried and proven, keep executing and the numbers play out over the sample. Exact DP check: 99.97% for 3, 97.27% for 4, 81.01% for 5, 4.41% for 10 at 50% over 100 trades.',
         },
       ],
     },
