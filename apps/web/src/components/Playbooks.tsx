@@ -56,7 +56,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'vwap-reclaim': 'VWAP',
   'failed-breakout': 'Reversal',
   'order-blocks': 'Smart Money',
-  'liquidity-sweep': 'Smart Money',
+  'liquidity-sweep': 'Liquidity Sweeps',
   'ict-fvg': 'Smart Money',
   'failed-auction': 'Auction',
   'supply-demand-zones': 'Support/Resistance',
@@ -77,6 +77,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'asia-session-topdown': 'Asia Session',
   'trade-like-a-fisherman': 'Trading Plan',
   'no-stops-size-instead': 'Trading Plan',
+  'liquidity-sweep-fvg': 'Liquidity Sweeps',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -104,6 +105,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'asia-session-topdown': { dir: 'Long', variant: 1 },
   'trade-like-a-fisherman': { dir: 'Long', variant: 0 },
   'no-stops-size-instead': { dir: 'Short', variant: 1 },
+  'liquidity-sweep-fvg': { dir: 'Long', variant: 2 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -143,11 +145,12 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'asia-session-topdown': 'Daily context, 4h bias, 15m and 5m entry',
   'trade-like-a-fisherman': 'Check the weather, fish the proven spots, wait',
   'no-stops-size-instead': 'Protect with allocation and size, not with stops',
+  'liquidity-sweep-fvg': 'Sweep the equal lows, confirm, then fill the gap',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
 // Category filters create their own browsable sections (e.g. Prop Firm Strategy).
-const CATEGORY_FILTERS = ['Prop Firm', 'London & Prev Day', 'Asia Session', 'Trading Plan'];
+const CATEGORY_FILTERS = ['Prop Firm', 'London & Prev Day', 'Asia Session', 'Trading Plan', 'Liquidity Sweeps'];
 const ALL_FILTERS = [...RANK_FILTERS, ...CATEGORY_FILTERS];
 
 const MEDALS = [
@@ -2925,6 +2928,139 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/Dgdu6gEyQVm/',
           notes:
             'Instagram reel by socrates.the.trader (Socrates Dimataris), 36s, 2,065 likes. Repost of an interview clip credited to @titansoftomorrowpodcast. The speaker says nobody should ever use a stop loss: it is a horrible product, stops you out at the bottom almost every time, and never really saves money. He has held the view for 40 years. His reasoning: when you are selling the bottom you probably want to be buying, and forced exits change things. His only protection for an active trader is allocation and trade size. Treat as a risk philosophy with heavy caveats: prop firm accounts still require a hard loss limit, and no-stop trading only survives with genuinely small size.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'liquidity-sweep-fvg',
+    name: 'Liquidity Sweep + FVG (Raghee Horner)',
+    description:
+      'Find equal lows, wait for the sweep below them, check the trend, then wait for a break of the prior swing high and a return into the fair value gap showing buyers.',
+    difficulty: 'Intermediate',
+    timeframe: '15m - 1h',
+    winRate: 66,
+    riskReward: '1:2',
+    marketCondition: 'Equal lows, trend or chop, exhaustion candle needed',
+    overview:
+      'Raghee Horner breaks down the liquidity sweep plus FVG setup as if learning it from scratch. Step one: find equal lows, two lows near the same price where stop-loss orders tend to build up. Step two: watch for the sweep, price dipping below those lows, which is how momentum traders get grabbed. Step three: price moves back up. Step four, and the filter: check the overall market trend first. In a downtrend the sweep could follow through, but in chop there is a good chance price re-enters the range. Step five: find the fair value gap if one exists, or a Marubozu candle, the kind of candle where price action is likely to exhaust. Step six: wait for confirmation, a break above the previous swing high. Step seven: wait for price to return to the gap and show signs of buying. Her warning is the key to the whole setup: often those first breaks are the liquidity sweeps suckering traders in, so the sweep alone is not the entry.',
+    glossary: [
+      { term: 'Equal lows', meaning: 'Two or more lows near the same price. Stops and sell orders accumulate just below them.' },
+      { term: 'Liquidity sweep', meaning: 'A dip below the equal lows that triggers those resting orders, then a move back up.' },
+      { term: 'FVG (fair value gap)', meaning: 'An imbalance left by an impulsive candle, which price often returns to before continuing.' },
+      { term: 'Marubozu', meaning: 'A full-bodied candle with little or no wick, often a sign of exhaustion when it appears at the end of a move.' },
+      { term: 'Swing high confirmation', meaning: 'A break above the previous swing high that proves buyers took control after the sweep.' },
+      { term: 'Chop vs trend', meaning: 'In a downtrend a sweep can follow through; in chop price more often re-enters the range.' },
+    ],
+    anatomy: [
+      {
+        title: 'Find the liquidity',
+        points: [
+          'Look for equal lows: two lows near the same price.',
+          'That is where stop-loss orders build up.',
+          'No equal lows, no setup.',
+        ],
+      },
+      {
+        title: 'Wait for the sweep',
+        points: [
+          'Price dips below those lows.',
+          'That dip grabs the momentum traders and their stops.',
+          'Price then moves back up.',
+        ],
+      },
+      {
+        title: 'Filter with the trend',
+        points: [
+          'Check the overall market trend before anything else.',
+          'Downtrend: the sweep could follow through and keep going.',
+          'Chop: good chance price re-enters the range, which favors the reversal.',
+        ],
+      },
+      {
+        title: 'Require the gap and the confirmation',
+        points: [
+          'Find the fair value gap, or a Marubozu candle showing exhaustion.',
+          'Wait for a break above the previous swing high.',
+          'Then wait for price to return to the gap and show signs of buying.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Find two equal lows where stops have built up',
+      'Wait for price to sweep below them and move back up',
+      'Check the trend: skip or downsize in a strong downtrend, favor chop and range conditions',
+      'Identify the fair value gap or an exhaustion Marubozu',
+      'Wait for a break above the previous swing high as confirmation',
+      'Enter when price returns to the gap and shows signs of buying',
+    ],
+    exitRules: [
+      'Target the prior swing high or the range high after the reclaim',
+      'Invalidate if price fails to break the previous swing high, or breaks back below the swept low',
+      'If the sweep follows through lower in a downtrend, stay out rather than averaging',
+    ],
+    riskManagement: [
+      'The sweep itself is the trap: often the first break is what suckers traders in',
+      'Require the swing-high break before committing risk',
+      'The trend filter matters: a sweep in a downtrend can be a real breakdown',
+      'Stop goes below the swept low, since a reclaim failure invalidates the idea',
+    ],
+    examples: [
+      {
+        title: 'The full sequence',
+        description: 'The setup as she teaches it.',
+        setup: 'Equal lows form, stops build below them.',
+        entry: 'Price sweeps below, moves back up, breaks the prior swing high, then returns into the FVG and shows buying.',
+        exit: 'Target the prior swing high or range high; stop below the swept low.',
+        result: 'A confirmed sweep reversal rather than a blind fade of the break',
+      },
+      {
+        title: 'The trap she warns about',
+        description: 'Why the first break is not the trade.',
+        setup: 'Price breaks the equal lows and momentum traders chase it.',
+        entry: 'No entry yet; wait for the reclaim and confirmation.',
+        exit: 'If it keeps going in a downtrend, there is no trade.',
+        result: 'Avoids being the liquidity that gets swept',
+      },
+    ],
+    tips: [
+      'Equal lows are the prerequisite, not any random low',
+      'Check the trend first: chop favors the reversal, a downtrend can follow through',
+      'The FVG or Marubozu is the location where the move is likely to exhaust',
+      'The swing-high break is the confirmation; without it you are guessing',
+      'Wait for the return into the gap; do not chase the first reclaim',
+    ],
+    commonMistakes: [
+      'Entering on the sweep itself without waiting for confirmation',
+      'Ignoring the overall trend and fading a real breakdown',
+      'Trading without an FVG or exhaustion candle',
+      'Chasing the first break above the lows, which is often the trap',
+      'Setting the stop too tight for the swept low',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/DggC8DElBHa/',
+      title: 'Raghee Horner — how to trade a liquidity sweep + FVG (IG reel)',
+    },
+    sourceClaims: [
+      'Find equal lows where stop-loss orders build up',
+      'Wait for the sweep below the lows, then price moves back up',
+      'Check the trend: downtrend can follow through, chop favors re-entering the range',
+      'Find the FVG or a Marubozu candle for exhaustion',
+      'Wait for a break above the previous swing high, then a return to the gap with buying',
+      'First breaks are often the liquidity sweeps suckering traders in',
+    ],
+    openQuestions: [
+      'Exact stop distance and target multiples are not specified beyond the swept low and prior swing high',
+      'How much trend confirmation is enough before skipping the setup is left to the trader',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-liquidity-sweep-fvg',
+          title: 'How to trade a liquidity sweep + FVG — Raghee Horner (IG reel)',
+          url: 'https://www.instagram.com/reel/DggC8DElBHa/',
+          notes:
+            'Raghee Horner, 57s, 192 likes. Liquidity sweep plus FVG from scratch: 1) find equal lows where stop-loss orders build up. 2) wait for the sweep below the lows, which grabs momentum traders. 3) price moves back up. 4) check the overall trend first: a downtrend can follow through, chop often re-enters the range. 5) find the fair value gap if there is one, or a Marubozu candle where price action is likely to exhaust. 6) wait for confirmation, a break above the previous swing high. 7) wait for price to return to the gap and show signs of buying. Key warning: often the first breaks are the liquidity sweeps suckering traders in.',
         },
       ],
     },
