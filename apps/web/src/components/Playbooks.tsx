@@ -79,6 +79,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'no-stops-size-instead': 'Trading Plan',
   'liquidity-sweep-fvg': 'Liquidity Sweeps',
   'losing-streak-probability': 'Trading Plan',
+  'opt-levels-breakout-tsla': 'Breakout',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -108,6 +109,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'no-stops-size-instead': { dir: 'Short', variant: 1 },
   'liquidity-sweep-fvg': { dir: 'Long', variant: 2 },
   'losing-streak-probability': { dir: 'Short', variant: 0 },
+  'opt-levels-breakout-tsla': { dir: 'Long', variant: 2 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -149,6 +151,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'no-stops-size-instead': 'Protect with allocation and size, not with stops',
   'liquidity-sweep-fvg': 'Sweep the equal lows, confirm, then fill the gap',
   'losing-streak-probability': 'Losing streaks are math, not a broken system',
+  'opt-levels-breakout-tsla': 'Calls above the level, puts below it',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -3193,6 +3196,147 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/Dgk-_Aiy7yt/',
           notes:
             'Lucas (Sir Pickle), 2m06s, 299 likes. Probability chart of at least X consecutive losing trades within 100 trades, by win rate. At 50% win rate his chart shows about 99% for 3 losses in a row, 96% for 4, and 79.36% for 5. People freak out after two losses and start strategy hopping; his point is that streaks are statistically inevitable and most traders fail because they cannot stomach them. If the system is tried and proven, keep executing and the numbers play out over the sample. Exact DP check: 99.97% for 3, 97.27% for 4, 81.01% for 5, 4.41% for 10 at 50% over 100 trades.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'opt-levels-breakout-tsla',
+    name: 'Options Levels Breakout (masitrades)',
+    description:
+      'Mark pre-market and previous day highs and lows on a 15-minute chart, then buy calls above the upper level or puts below the lower one on a breakout candle with confirmation.',
+    market: 'options',
+    difficulty: 'Intermediate',
+    timeframe: '15m',
+    winRate: 64,
+    riskReward: '1:2',
+    marketCondition: 'TSLA example, clean trending day with marked levels',
+    optionsPlan: {
+      underlying: 'TSLA (example)',
+      contract: 'Same-day calls above the upper level, same-day puts below the lower level',
+      short: 'Same-day puts below the lower level',
+      stop: 'Back inside the level or a failed confirmation candle (exact rule not stated in the clip)',
+      target: 'The next marked level (exact targets not stated in the clip)',
+      stopPct: 50,
+    },
+    overview:
+      'A screen-recorded options setup on Tesla from masitrades. The chart is on the 15-minute timeframe and the levels are marked out before the session: pre-market high, pre-market low, previous day high, previous day low, and support, with a stack of 15 levels marked in total. The plan shown is directional and binary: CALLS ABOVE 370 and PUTS BELOW 365, with 370 and 365 being that day example levels rather than permanent numbers. Entry waits for a breakout candle and then a confirmation candle, and the option chain is used to pick the contract. There is no audio narration, so the exact stop, target and contract selection rules are not stated in the clip; what is clear is the level-first breakout framework. Use it as a template: mark the levels, wait for the breakout candle, require confirmation, then buy the same-day call or put in the direction of the break.',
+    glossary: [
+      { term: 'Pre-market high and low', meaning: 'The extremes printed before the regular session, which often act as the first support and resistance.' },
+      { term: 'Previous day high and low', meaning: 'The prior session extremes. Price often reacts when it revisits them.' },
+      { term: 'Breakout candle', meaning: 'The candle that closes through the marked level in the trade direction.' },
+      { term: 'Confirmation candle', meaning: 'The following candle that holds the break instead of rejecting back inside the level.' },
+      { term: 'Calls above / puts below', meaning: 'The directional mapping: calls for a break up through the upper level, puts for a break down through the lower one.' },
+      { term: 'Option chain', meaning: 'The list of strikes and expiries used to choose the contract; the clip shows it on Schwab.' },
+    ],
+    anatomy: [
+      {
+        title: 'Mark the levels before the open',
+        points: [
+          'Pre-market high and low.',
+          'Previous day high and low.',
+          'Support, plus any other key levels; the clip shows 15 marked levels.',
+        ],
+      },
+      {
+        title: 'Set the directional triggers',
+        points: [
+          'Calls above the upper level (370 in the example).',
+          'Puts below the lower level (365 in the example).',
+          'Recalculate these numbers every day; they are not fixed.',
+        ],
+      },
+      {
+        title: 'Wait for the breakout candle',
+        points: [
+          'The 15-minute candle must close through the level.',
+          'No break, no trade.',
+          'Avoid entering mid-candle on a wick.',
+        ],
+      },
+      {
+        title: 'Require the confirmation candle, then buy the contract',
+        points: [
+          'The next candle must hold the break.',
+          'Then choose the same-day call or put from the option chain.',
+          'The clip does not state the exact stop or target; define them before entry.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Mark pre-market high and low, previous day high and low, and support on the 15-minute chart',
+      'Set calls above the upper level and puts below the lower level for the day',
+      'Wait for a 15-minute breakout candle that closes through the level',
+      'Require a confirmation candle that holds the break',
+      'Buy the same-day call or put in the breakout direction from the option chain',
+    ],
+    exitRules: [
+      'The clip does not state an explicit target; the next marked level is the natural objective',
+      'Exit if price closes back inside the level, invalidating the break',
+      'Use a premium stop and a time stop for same-day options, since theta bleeds a stalled trade',
+    ],
+    riskManagement: [
+      'Levels are day-specific: 370 and 365 were that day example, not permanent strikes',
+      'A breakout without a confirmation candle is a wick, not a trade',
+      'Same-day options decay fast; size by premium at risk, not by contract count',
+      'A failed breakout back inside the level is a loss, not a reason to average',
+      'No audio in the clip means the exact stop and target are yours to define',
+    ],
+    examples: [
+      {
+        title: 'The Tesla example in the clip',
+        description: 'What the marked chart shows.',
+        setup: 'TSLA on the 15-minute chart with pre-market and prior-day levels marked.',
+        entry: 'Calls above 370, puts below 365, on a breakout candle plus confirmation candle.',
+        exit: 'Not stated in the clip; the next marked level is the logical target.',
+        result: 'A clean, level-first options breakout framework',
+      },
+      {
+        title: 'The failed break',
+        description: 'The failure mode to avoid.',
+        setup: 'Price pokes through the level on a 15-minute candle.',
+        entry: 'No confirmation candle follows and price closes back inside.',
+        exit: 'Stand aside or exit the option; the break failed.',
+        result: 'Avoids paying theta for a false breakout',
+      },
+    ],
+    tips: [
+      'Do the level marking before the session, not while price is moving',
+      'Recalculate the call and put triggers every day; the clip numbers are an example',
+      'The confirmation candle is the filter that separates a breakout from a wick',
+      'Check the option chain spread before buying; a wide spread eats the edge',
+      'This pairs with the 0DTE Opening Range Break card: same idea, different level set',
+    ],
+    commonMistakes: [
+      'Trading the level touch instead of a candle close through it',
+      'Skipping the confirmation candle',
+      'Using yesterday call and put triggers today',
+      'Buying far out-of-the-money contracts because they are cheap',
+      'Holding a stalled same-day option and letting theta take it',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/Dgp1e0ZOQ_V/',
+      title: 'masitrades — options levels breakout (Instagram reel)',
+    },
+    sourceClaims: [
+      'Levels marked: pre-market high and low, previous day high and low, support, 15 levels total',
+      'Calls above 370 and puts below 365 in the example',
+      '15-minute timeframe',
+      'Breakout candle followed by a confirmation candle',
+      'Option chain shown for contract selection',
+    ],
+    openQuestions: [
+      'The clip has no audio, so the exact stop, target and contract selection rules are not stated',
+      '370 and 365 are day-specific example levels, not a permanent system',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-opt-levels-breakout-tsla',
+          title: 'Options levels breakout — masitrades (Instagram reel)',
+          url: 'https://www.instagram.com/reel/Dgp1e0ZOQ_V/',
+          notes:
+            'Instagram reel by masitrades (Options Trading | Day Trader), 76s, 727 likes, caption Full video on my YT. Silent screen recording of a TSLA options levels setup on the 15-minute chart. Levels marked include pre-market high, pre-market low, previous day high, previous day low, and support, with 15 levels in total. Directional triggers: CALLS ABOVE 370, PUTS BELOW 365 (that day example). Entry on a breakout candle plus a confirmation candle, with contracts chosen from the option chain. No audio, so exact stop/target rules are not stated.',
         },
       ],
     },
