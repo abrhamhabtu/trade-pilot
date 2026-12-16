@@ -1965,6 +1965,8 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'Both sides can present in one session: take out the opening range high, then a close beneath NY VWAP flips it into the short double break',
       'One double break per side: once it has won, it cannot double break again, so the setup is off the table',
       'If your main chart already banked its double break, check the companion index (NQ vs ES) for a setup that is still live',
+      'VWAP below the opening range low means longs are off the table: sell pullbacks into NY VWAP where lower highs form',
+      'Small breaks back above NY VWAP or overnight VWAP do not flip the bias while VWAP stays outside the range',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -3857,6 +3859,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/Dgfqe-ahByQ/',
           notes:
             'Evan Dyer (itsevandyer), 75s, 18 likes. Exit management when a VWAP sits between entry and target. His exit was not at the opening range high, it was at the overnight VWAP, because he refuses to guess or hope that price trades through a VWAP. Bearish open, sellers could step in or find resistance, then price might pop higher, so when he got a clean push right to VWAP in about three minutes he did something: took the base hit. If he had not, the stall and reversal would have left him hoping, please go back up, I will close it the second time, which is the story you tell yourself when you abandon the exit plan. If price does continue higher, he can re-enter when the longs sustain. The indicator still marked the double break a win: the second break at the opening range was a small pin, but it did break both sides that day, VWAP held, and lower highs continued the downtrend. He was pleased with the win because it could have reversed and bitten him.',
+        },
+        {
+          id: 'vid-vwap-double-break-6',
+          title: 'VWAP is king — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/Dg_WkqZik9N/',
+          notes:
+            'Evan Dyer (itsevandyer), 54s, 54 likes. The VWAP was telling you where price probably wanted to go; all you had to do was listen. Once the New York VWAP leaves the opening range low, longs are off the table, sellers are in full control, and the job is to wait for the pullback. The pullback area is the New York VWAP, where lower highs are often formed. Small breaks back above the NY VWAP or even the overnight VWAP are not a trend shift or buyers taking control while VWAP remains outside the range. With VWAP below the range, it is wiser to look for shorts than to force longs: sell the pullback off VWAP with the bearish trend. CTA: ASFX TV.',
         },
       ],
     },
