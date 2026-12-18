@@ -1967,6 +1967,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'If your main chart already banked its double break, check the companion index (NQ vs ES) for a setup that is still live',
       'VWAP below the opening range low means longs are off the table: sell pullbacks into NY VWAP where lower highs form',
       'Small breaks back above NY VWAP or overnight VWAP do not flip the bias while VWAP stays outside the range',
+      'A weak close above VWAP on ES or NQ is not enough: confirm SPY or QQQ also closed above its NY VWAP before taking the double break',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -3866,6 +3867,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/Dg_WkqZik9N/',
           notes:
             'Evan Dyer (itsevandyer), 54s, 54 likes. The VWAP was telling you where price probably wanted to go; all you had to do was listen. Once the New York VWAP leaves the opening range low, longs are off the table, sellers are in full control, and the job is to wait for the pullback. The pullback area is the New York VWAP, where lower highs are often formed. Small breaks back above the NY VWAP or even the overnight VWAP are not a trend shift or buyers taking control while VWAP remains outside the range. With VWAP below the range, it is wiser to look for shorts than to force longs: sell the pullback off VWAP with the bearish trend. CTA: ASFX TV.',
+        },
+        {
+          id: 'vid-vwap-double-break-7',
+          title: 'Watch this before your next trade — Evan Dyer (IG reel)',
+          url: 'https://www.instagram.com/reel/Dg-97EbCiOA/',
+          notes:
+            'Evan Dyer (itsevandyer), 54s, 42 likes. The SPY/QQQ confirmation tip that saved him thousands. On ES that day a double break long signal appeared and got absolutely smoked as sellers continued lower. Instead of watching ES alone, he checks SPY for a close above its New York VWAP; that day SPY never closed above, so there was no true double break in play and he held off on longing ES. Rule: when ES (or NQ) gives only a very weak close above VWAP, double check that SPY or QQQ, depending on what you trade, also closed above its NY VWAP. CTA: ASFX TV.',
         },
       ],
     },
