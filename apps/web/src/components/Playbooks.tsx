@@ -1968,6 +1968,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'VWAP below the opening range low means longs are off the table: sell pullbacks into NY VWAP where lower highs form',
       'Small breaks back above NY VWAP or overnight VWAP do not flip the bias while VWAP stays outside the range',
       'A weak close above VWAP on ES or NQ is not enough: confirm SPY or QQQ also closed above its NY VWAP before taking the double break',
+      'The first range break is the bait: do not chase it, wait for NY VWAP to be taken, then fade the first-break crowd back toward opening range high (Austin Silver)',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -3874,6 +3875,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/Dg-97EbCiOA/',
           notes:
             'Evan Dyer (itsevandyer), 54s, 42 likes. The SPY/QQQ confirmation tip that saved him thousands. On ES that day a double break long signal appeared and got absolutely smoked as sellers continued lower. Instead of watching ES alone, he checks SPY for a close above its New York VWAP; that day SPY never closed above, so there was no true double break in play and he held off on longing ES. Rule: when ES (or NQ) gives only a very weak close above VWAP, double check that SPY or QQQ, depending on what you trade, also closed above its NY VWAP. CTA: ASFX TV.',
+        },
+        {
+          id: 'vid-vwap-double-break-8',
+          title: 'This is my favorite trading setup, the double break — Austin Silver (IG reel)',
+          url: 'https://www.instagram.com/reel/DhOSbcbNOlJ/',
+          notes:
+            'Austin Silver (austinsilverfx), 54s, 48 likes. Walks through the double break on his own chart: opening range high and low marked, price breaks out to one side (that day, to the downside). He does not jump in on that first break. He waits for New York VWAP to be taken, then fades the people who got short on the first breakout: gets long above VWAP and trades toward opening range high. His example: long at 7407 right after the double break flag printed on their indicator, to 7425, claiming about nine grand, one and done. He notes the strategy does not win 100% of the time but is simple enough to give a consistent foundation. CTA: their free app and daily streams.',
         },
       ],
     },
