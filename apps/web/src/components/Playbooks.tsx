@@ -2047,6 +2047,7 @@ export const tradingStrategies: PlaybookStrategy[] = [
     ],
     openQuestions: [
       'The first clip leaves the stop unspecified; the second reel pins it down: stop at the low, target the opening range high',
+      'Austin Silver\'s December stats are a small, month-specific sample: 5 long signals at 40%, shorts at 71%, and a 100% mark on the 10 o\'clock candle; he says he could not have known December would trend lower, so treat the timing stats as observation, not edge',
     ],
     seed: {
       videos: [
@@ -3882,6 +3883,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/DhOSbcbNOlJ/',
           notes:
             'Austin Silver (austinsilverfx), 54s, 48 likes. Walks through the double break on his own chart: opening range high and low marked, price breaks out to one side (that day, to the downside). He does not jump in on that first break. He waits for New York VWAP to be taken, then fades the people who got short on the first breakout: gets long above VWAP and trades toward opening range high. His example: long at 7407 right after the double break flag printed on their indicator, to 7425, claiming about nine grand, one and done. He notes the strategy does not win 100% of the time but is simple enough to give a consistent foundation. CTA: their free app and daily streams.',
+        },
+        {
+          id: 'vid-vwap-double-break-9',
+          title: 'An interesting detail with the double break stats — Austin Silver (IG reel)',
+          url: 'https://www.instagram.com/reel/DhN3_ySNL3l/',
+          notes:
+            'Austin Silver, 72s, 18 likes. He ran the month of December double break signals through AI. Longs: 5 signals, 2 hit target, 3 hit stop, a 40% win rate. Shorts: 71% win rate, which fits the down-trending month. Note his own caveat: who knew December would trend lower, you do not know beforehand, and he says the stat is descriptive, not a guarantee. The wilder finding: by signal time, a signal before 9:57 AM was a guaranteed loss that month, while a signal on the 10 o\'clock candle had a 100% win rate. He says he never would have picked that up without feeding every chart to AI, and wonders how it looks in November and other months. Treat it as a small, month-specific observation, not an edge.',
         },
       ],
     },
