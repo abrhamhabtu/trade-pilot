@@ -1475,7 +1475,8 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'London (8-9 AM GMT) and NY (1-2 PM GMT) opens are most reliable',
       'Smaller opening ranges often lead to bigger breakouts',
       'Watch for false breakouts - wait for momentum confirmation',
-      'Combine with overall daily/weekly trend direction for higher probability'
+      'Combine with overall daily/weekly trend direction for higher probability',
+      'Check the SPX ORB against the NQ ORB: the relative strength gap is the conviction, and the break works best when they are in confluence (Max Anthony)',
     ],
     commonMistakes: [
       'Trading every breakout without considering market conditions',
@@ -1483,7 +1484,18 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'Not waiting for momentum confirmation',
       'Placing stops too tight relative to volatility',
       'Trading during low-volume holiday sessions'
-    ]
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-orb-max-relative-strength',
+          title: 'ORB needs SPX and NQ confluence — Max Anthony (IG reel)',
+          url: 'https://www.instagram.com/reel/DhNjbj9PYLc/',
+          notes:
+            'Max Anthony (thebigdaddymax), 70s, 3,073 likes. ORB defined as the 15-minute high, 15-minute low and 15-minute mid. He trades off SPX rather than NQ and compares the two ORBs: when the NQ ORB and the SPX ORB differ significantly, relative strength and weakness is the reason he can enter with confidence. Example from the clip: SPX stronger than NQ while the top 100 names lag and the other 400 of the SPY are more bullish. His framing: SPX is the top 500 companies and NQ the top 100, weighted to the first five to twelve names, and they act like magnets on each other. If SPX is relatively bullish and rising, NQ eventually has to come up; if NQ leads while SPX stalls, SPX either catches up or both fall together. When they are in confluence, that is when the OR break works.',
+        },
+      ],
+    },
   },
   {
     id: 'vwap',
