@@ -1981,6 +1981,9 @@ export const tradingStrategies: PlaybookStrategy[] = [
       'Small breaks back above NY VWAP or overnight VWAP do not flip the bias while VWAP stays outside the range',
       'A weak close above VWAP on ES or NQ is not enough: confirm SPY or QQQ also closed above its NY VWAP before taking the double break',
       'The first range break is the bait: do not chase it, wait for NY VWAP to be taken, then fade the first-break crowd back toward opening range high (Austin Silver)',
+      'Wick rule at the range: a wick past the high or low counts, a touch does not; at NY VWAP a 1-minute candle must close through it (Austin Silver)',
+      'VWAP outside the range is not a double break, it is a break and retest: wait for a pullback to VWAP and require buyers or sellers to defend it with a 1-minute close, then trade back toward the range',
+      'Both sides broken in one session: done trading double breaks for the day (Austin Silver)',
     ],
     exitRules: [
       'With a true double break, target the range extension and prior structure',
@@ -3902,6 +3905,13 @@ indicator("Failed Auction", overlay=true)
           url: 'https://www.instagram.com/reel/DhN3_ySNL3l/',
           notes:
             'Austin Silver, 72s, 18 likes. He ran the month of December double break signals through AI. Longs: 5 signals, 2 hit target, 3 hit stop, a 40% win rate. Shorts: 71% win rate, which fits the down-trending month. Note his own caveat: who knew December would trend lower, you do not know beforehand, and he says the stat is descriptive, not a guarantee. The wilder finding: by signal time, a signal before 9:57 AM was a guaranteed loss that month, while a signal on the 10 o\'clock candle had a 100% win rate. He says he never would have picked that up without feeding every chart to AI, and wonders how it looks in November and other months. Treat it as a small, month-specific observation, not an edge.',
+        },
+        {
+          id: 'vid-vwap-double-break-10',
+          title: 'Where VWAP sits vs the opening range: Double Break vs Break & Retest — Austin Silver carousel',
+          url: 'https://www.instagram.com/p/DhN8_8kI3Sz/',
+          notes:
+            'Austin Silver (austinsilverfx) eight-slide carousel, 51 likes. Both charts broke the opening range low and closed back above NY VWAP, yet he would only buy one: the difference is WHERE NY VWAP sits relative to the range. NY VWAP inside the range means a Double Break; NY VWAP outside the range means a Break & Retest, which is a different trade. Slide details. Inside the range, double break short: price breaks the high first, NY VWAP still inside, wait for price back inside the range then a 1-minute close below NY VWAP. Above the range, break and retest long: NY VWAP moves above the OR high, wait for a pullback to VWAP, go long only if buyers defend VWAP and the 1-minute bar closes above it. Wick rule: at the OR high or low a wick past the level counts but a touch does not; at NY VWAP a wick does NOT count, a 1-minute candle must close through it. NY open cheat sheet: VWAP inside range, low breaks first then close above VWAP, high breaks first then close below VWAP; VWAP outside range, above OR high and buyers defend VWAP, below OR low and sellers defend VWAP. Both sides broken, done trading double breaks for the day.',
         },
       ],
     },
