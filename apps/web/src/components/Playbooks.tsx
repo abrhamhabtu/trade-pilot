@@ -80,6 +80,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'liquidity-sweep-fvg': 'Liquidity Sweeps',
   'losing-streak-probability': 'Trading Plan',
   'opt-levels-breakout-tsla': 'Breakout',
+  'opt-gap-fill-20pct': 'Mean Reversion',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -110,6 +111,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'liquidity-sweep-fvg': { dir: 'Long', variant: 2 },
   'losing-streak-probability': { dir: 'Short', variant: 0 },
   'opt-levels-breakout-tsla': { dir: 'Long', variant: 2 },
+  'opt-gap-fill-20pct': { dir: 'Long', variant: 1 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -152,6 +154,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'liquidity-sweep-fvg': 'Sweep the equal lows, confirm, then fill the gap',
   'losing-streak-probability': 'Losing streaks are math, not a broken system',
   'opt-levels-breakout-tsla': 'Calls above the level, puts below it',
+  'opt-gap-fill-20pct': 'Only 20% of the gap, only in the first 15 minutes',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -3357,6 +3360,147 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/Dgp1e0ZOQ_V/',
           notes:
             'Instagram reel by masitrades (Options Trading | Day Trader), 76s, 727 likes, caption Full video on my YT. Silent screen recording of a TSLA options levels setup on the 15-minute chart. Levels marked include pre-market high, pre-market low, previous day high, previous day low, and support, with 15 levels in total. Directional triggers: CALLS ABOVE 370, PUTS BELOW 365 (that day example). Entry on a breakout candle plus a confirmation candle, with contracts chosen from the option chain. No audio, so exact stop/target rules are not stated.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'opt-gap-fill-20pct',
+    name: '20% Gap Fill (Austin Silver)',
+    market: 'options',
+    description:
+      'Trade only the first 20% of the opening gap with same-day QQQ options, in the first 15 minutes. Edgeful study: 88% of gaps fill 20% by the close, and almost all of that happens early.',
+    difficulty: 'Beginner',
+    timeframe: '1m - 5m, first 15 minutes',
+    winRate: 88,
+    riskReward: '1:1',
+    marketCondition: 'QQQ gap days, first 15 minutes after the open',
+    optionsPlan: {
+      underlying: 'QQQ',
+      contract: 'Same-day call or put in the direction of the gap fill',
+      short: 'Same-day put on gap ups, call on gap downs',
+      stop: 'Not stated in the clip; define a premium stop before entering',
+      target: '20% of the gap back toward the prior close',
+      stopPct: 40,
+    },
+    overview:
+      'Austin Silver, 11 years trading, says this is the options strategy to try if you are still struggling. It is a gap fill, but not the whole gap: only 20% of the gap, back toward the prior close. The edge is time, not prediction. His Edgeful study screenshot, Dec 29 2025 to Dec 24 2026, all gap sizes, QQQ price movement only: on 220 of 250 gap days, QQQ moved at least 20% of the way back to the prior close by the close, an 88% fill rate. Gap up 124/138 = 89.9%, gap down 96/112 = 85.7%. The catch: if the 20% is not filled by 9:45 AM ET, the odds of filling by the close drop to about 54% (all gaps 35/65 = 53.8%, gap down 52.9%, gap up 54.8%). That is why he only wants this trade early. His example: the QQQ Dec 28 674 calls, 20 contracts, filled at 9:53:41 for $2.04 and sold at 10:11:11 for $2.76, about $1,440. He also frames it as a warm-up for the double break: take gap fills with options while the early win rate is high, and if the gap has not filled in the first 15 minutes, switch to futures and look for the double break or break and retest.',
+    glossary: [
+      { term: 'Gap fill', meaning: 'Price moving back toward the prior close after opening away from it. Here only the first 20% of that distance is targeted.' },
+      { term: '20% of the gap', meaning: 'The target: prior close minus 20% of the gap between prior close and open. Small, fast, easy to hit.' },
+      { term: 'Edgeful', meaning: 'The data provider behind the study screenshot shown in the clip.' },
+      { term: 'If unfilled at 9:45 AM ET', meaning: 'The stat bracket showing the edge dies later in the morning: about 54% from then to the close.' },
+      { term: 'Same-day options', meaning: 'Expiring that session. Premium is your maximum risk; theta works against you if the move stalls.' },
+    ],
+    anatomy: [
+      {
+        title: 'Read the gap at the open',
+        points: [
+          'Note the prior close and the open.',
+          'Gap up or gap down, both work; the stats are slightly better on gap ups.',
+          'Target is only 20% of the distance back toward the prior close.',
+        ],
+      },
+      {
+        title: 'Trade it in the first 15 minutes',
+        points: [
+          '88% fill 20% by the close.',
+          'If unfilled at 9:45 AM ET, odds fall to about 54%.',
+          'That is the whole edge: be there early, not late.',
+        ],
+      },
+      {
+        title: 'Express it with QQQ options',
+        points: [
+          'Same-day calls on a gap down, puts on a gap up.',
+          'His example: 20 contracts of the 674 calls, $2.04 to $2.76 in 18 minutes.',
+          'Premium defines the risk; size so a total loss is acceptable.',
+        ],
+      },
+      {
+        title: 'If it does not fill, switch playbooks',
+        points: [
+          'Do not chase a missed gap fill later in the morning.',
+          'Move to futures and look for the double break or break and retest.',
+          'Whether you express the idea in options or futures is up to you.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Wait for a gap at the open (gap up or gap down) and mark the prior close',
+      'Buy same-day calls on a gap down, or puts on a gap up, targeting a move 20% back toward the prior close',
+      'Only take the trade in the first 15 minutes after the open; skip it if it has not filled by 9:45 AM ET',
+      'Use QQQ options for the expression and pick a liquid same-day strike near the money',
+    ],
+    exitRules: [
+      'Take profit when price reaches 20% of the gap toward the prior close',
+      'If the gap has not filled by around 9:45 AM ET, the odds fall to about 54%, so exit or skip the trade',
+      'Use a premium stop; the clip does not state one, so define it before entry',
+    ],
+    riskManagement: [
+      'This is a short-duration trade: the edge is in time decay of the opportunity, not in the direction call',
+      'Same-day options lose to theta if the move stalls, so keep the trade short',
+      'If unfilled by 9:45 AM ET the stat drops to about 54%: no new entries after that',
+      'Size by premium at risk, not by contract count',
+      'The 88% is a historical Edgeful stat, not a guarantee for tomorrow',
+    ],
+    examples: [
+      {
+        title: 'The QQQ 674 call trade',
+        description: 'His live example from December 28.',
+        setup: 'QQQ gap day, 674 calls, 20 contracts.',
+        entry: 'Buy to open at $2.04, 9:53:41.',
+        exit: 'Sell to close at 10:11:11 at $2.76, about 18 minutes later.',
+        result: 'Roughly $1,440 profit',
+      },
+      {
+        title: 'The untraded gap',
+        description: 'Why the time window matters.',
+        setup: 'Gap still unfilled at 9:45 AM ET.',
+        entry: 'No trade: the odds of a fill by the close are only about 54%.',
+        exit: 'Switch to futures and look for the double break or break and retest.',
+        result: 'Avoids forcing a low-odds options bet',
+      },
+    ],
+    tips: [
+      'Only the first 20% of the gap: it is a small, high-probability move, not a full gap fill',
+      'Be early: the study shows most fills happen in the first 15 minutes',
+      'Use 9:45 AM ET as the cutoff, per the stats screenshot',
+      'Log the fill rate on your own charts to see how it behaves in current conditions',
+      'Pair it with the VWAP Double Break: options for the gap fill early, futures for the double break after',
+    ],
+    commonMistakes: [
+      'Holding out for a full gap fill instead of taking the 20% target',
+      'Trading the setup late in the morning when the odds are only about 54%',
+      'Buying far out-of-the-money cheap contracts that need a big move',
+      'Chasing after the fill has already happened',
+      'Forgetting that 88% is a historical stat, not a promise',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/DhgcJySt8Ob/',
+      title: 'Austin Silver — $1,440 trading the 20% gap fill (Instagram reel)',
+    },
+    sourceClaims: [
+      'Gap fill strategy, but only the first 20% of the gap toward the prior close',
+      'Edgeful 12-month study: 220/250 gap days (88%) filled 20% by the close',
+      'Gap up 124/138 (89.9%), gap down 96/112 (85.7%)',
+      'If unfilled at 9:45 AM ET, odds drop to about 54% (35/65 all gaps)',
+      'Example: QQQ Dec 28 674 calls, 20 contracts, $2.04 to $2.76, about $1,440',
+      'Best paired with the double break: options early, futures after the first 15 minutes',
+    ],
+    openQuestions: [
+      'The clip does not state a stop rule; the options plan uses an assumed premium stop for the app',
+      'The 88% figure is a historical Edgeful stat on QQQ; it is not a live guarantee',
+      'His own trade filled at 9:53 AM, slightly after the 9:45 AM cutoff discussed in the stats',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-opt-gap-fill-20pct',
+          title: '$1,440 trading the 20% gap fill — Austin Silver (IG reel)',
+          url: 'https://www.instagram.com/reel/DhgcJySt8Ob/',
+          notes:
+            'Austin Silver (austinsilverfx), 76s, 10 likes. Gap fill options strategy: only the first 20% of the gap, not the whole gap. Edgeful 12-month study: 220 of 250 gap days (88%) filled 20% by the close; gap up 124/138 (89.9%), gap down 96/112 (85.7%). If unfilled at 9:45 AM ET the odds collapse to about 54%. He trades it in the first 15 minutes with same-day QQQ options, then shifts to futures for the double break or break and retest if the gap has not filled. His example: QQQ Dec 28 674 calls, 20 contracts, bought 9:53:41 at $2.04, sold 10:11:11 at $2.76, about $1,440.',
         },
       ],
     },
