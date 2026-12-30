@@ -81,6 +81,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'losing-streak-probability': 'Trading Plan',
   'opt-levels-breakout-tsla': 'Breakout',
   'opt-gap-fill-20pct': 'Mean Reversion',
+  'prop-firm-yearly-recap-octavia': 'Prop Firm',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -112,6 +113,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'losing-streak-probability': { dir: 'Short', variant: 0 },
   'opt-levels-breakout-tsla': { dir: 'Long', variant: 2 },
   'opt-gap-fill-20pct': { dir: 'Long', variant: 1 },
+  'prop-firm-yearly-recap-octavia': { dir: 'Long', variant: 0 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -155,6 +157,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'losing-streak-probability': 'Losing streaks are math, not a broken system',
   'opt-levels-breakout-tsla': 'Calls above the level, puts below it',
   'opt-gap-fill-20pct': 'Only 20% of the gap, only in the first 15 minutes',
+  'prop-firm-yearly-recap-octavia': '235k in 2026, just under 70% win rate, trade less',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -3501,6 +3504,145 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/DhgcJySt8Ob/',
           notes:
             'Austin Silver (austinsilverfx), 76s, 10 likes. Gap fill options strategy: only the first 20% of the gap, not the whole gap. Edgeful 12-month study: 220 of 250 gap days (88%) filled 20% by the close; gap up 124/138 (89.9%), gap down 96/112 (85.7%). If unfilled at 9:45 AM ET the odds collapse to about 54%. He trades it in the first 15 minutes with same-day QQQ options, then shifts to futures for the double break or break and retest if the gap has not filled. His example: QQQ Dec 28 674 calls, 20 contracts, bought 9:53:41 at $2.04, sold 10:11:11 at $2.76, about $1,440.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'prop-firm-yearly-recap-octavia',
+    name: '2026 Yearly Recap (Octavia Grace)',
+    description:
+      'Full-year review from a full-time day trader: $235k in 2026, just under 70% win rate, month by month, and what she did right and wrong. A review clip, not a setup.',
+    difficulty: 'Beginner',
+    timeframe: 'Full year 2026',
+    winRate: 69,
+    riskReward: 'N/A — recap',
+    marketCondition: 'Full year 2026, Topstep futures',
+    overview:
+      'Octavia Grace, 27, full-time day trader, posted her 2026 year in review: $235,012.6 profit and just under a 70% win rate. Her first point is that win rate matters less than people think: as long as risk is managed, a super high win rate is not that big a deal, despite what social media suggests. The month-by-month: January about $30,000 on heavy trading (3 green weeks, 1 red), February over $14,000, March just under $40,000 (she says she forgot the trade less is more goal that month), April green with 4 green weeks and a big red week on the 22nd, May over $15,000 on fewer, more selective trades, June rough with a big red week in the fourth week, July about $26,700 after a four-day losing streak (July 10 to 15), August a little under $30,000, September $23,500 on very light trading, October $32,000, and November the first red month in about two years after a $20,000 first-week loss. December was 2 red and 2 green days as of the 30th. Her own patterns: the last week of the month is often red, and a losing streak gets into her head.',
+    glossary: [
+      { term: 'Win rate', meaning: 'Share of winning trades. She argues it matters less than people think when risk is managed correctly.' },
+      { term: 'Trade less is more', meaning: 'Her stated goal for the year: fewer, more selective trades over nonstop screen time.' },
+      { term: 'Red month', meaning: 'A losing month. November was her first in about two years.' },
+      { term: 'Tradezella', meaning: 'The trade journal shown in the video, source of the monthly stats and calendars.' },
+      { term: 'Losing streak', meaning: 'Consecutive losses. She names July 10 to 15 as a four-day losing streak.' },
+    ],
+    anatomy: [
+      {
+        title: 'What the year produced',
+        points: [
+          '$235,012.6 profit for 2026.',
+          'Just under a 70% win rate.',
+          'Most months green; one clearly red month, November.',
+        ],
+      },
+      {
+        title: 'What she did right',
+        points: [
+          'Risk managed, which she says is why the win rate did not need to be perfect.',
+          'Months with fewer, well-spaced trades: May over $15,000, September $23,500 on very light trading.',
+          'Recognized that less is more in day trading.',
+        ],
+      },
+      {
+        title: 'What went wrong',
+        points: [
+          'November: down $20,000 in the first week, first red month in about two years.',
+          'A four-day losing streak July 10 to 15 that she says got into her head.',
+          'March: overtrading and abandoning the trade less goal.',
+          'The last week of the month is often red, a pattern she notices mid-year.',
+        ],
+      },
+      {
+        title: 'The takeaway she leaves',
+        points: [
+          'A high win rate is not required if risk is managed.',
+          'Trade less, be selective, and space trades out.',
+          'Watch your recurring calendar patterns, and watch what a losing streak does to your decisions.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Not a setup: this is a review clip',
+      'Takeaway: size risk so a losing streak does not force bad decisions',
+      'Takeaway: fewer, more selective trades beat constant screen time',
+      'Takeaway: judge the year on process and risk, not only on win rate',
+    ],
+    exitRules: [
+      'Not applicable: no trades are taught in this clip',
+      'Review habit: go month by month and label what was right and wrong',
+    ],
+    riskManagement: [
+      'Risk management is the reason win rate mattered less, in her telling',
+      'A $20,000 first-week loss in November still left the year at $235k, because risk was controlled',
+      'A losing streak got into her head in July; protect against tilt after 3 to 4 losses',
+      'Last week of the month has been red for her; consider reducing size there',
+    ],
+    examples: [
+      {
+        title: 'January: $30,000',
+        description: 'Heavy trading, 3 green weeks and 1 red week.',
+        setup: 'Full month of active trading.',
+        entry: 'No setup taught.',
+        exit: 'No exit taught.',
+        result: 'About $30,000 profit',
+      },
+      {
+        title: 'November: first red month',
+        description: 'Down $20,000 in the first week after about two years without a red month.',
+        setup: 'Start of month.',
+        entry: 'No setup taught.',
+        exit: 'No exit taught.',
+        result: 'First losing month in roughly two years',
+      },
+      {
+        title: 'September: $23,500 on very light trading',
+        description: 'She says she really did not trade, satisfied with the year.',
+        setup: 'Low activity month.',
+        entry: 'No setup taught.',
+        exit: 'No exit taught.',
+        result: '$23,500 profit with minimal screen time',
+      },
+    ],
+    tips: [
+      'Win rate is not the goal by itself; risk management is what makes a modest win rate profitable',
+      'Trade less is more: her best low-effort month was September at $23,500',
+      'Track monthly and weekly patterns in your journal, like the last-week-of-month red streak she spotted',
+      'After a losing streak, check whether you are trading to recover; she names July as a tilt period',
+      'The yearly total matters less than the repeatable process that produced it',
+    ],
+    commonMistakes: [
+      'Judging a strategy only by win rate',
+      'Overtrading in a good month like March',
+      'Letting a losing streak dictate the next trade',
+      'Ignoring recurring calendar patterns in your own journal',
+      'Comparing your year to someone else\'s highlight reel without their risk context',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/DhllEDovDmk/',
+      title: 'Octavia Grace — 2026 yearly trade recap (Instagram reel)',
+    },
+    sourceClaims: [
+      'Made just over $235,000 in 2026, $235,012.6 on the journal screen',
+      'Just under a 70% win rate',
+      'January ~$30,000; February over $14,000; March just under $40,000; April green; May over $15,000; July ~$26,700; August under $30,000; September $23,500; October $32,000',
+      'November was the first red month in about two years, down $20,000 in the first week',
+      'Win rate is not as important as risk management; trade less is more',
+      'The last week of the month is often red for her; a July losing streak got into her head',
+    ],
+    openQuestions: [
+      'April, June and December dollar totals are not stated in the clip',
+      'Win rate is described only as just under 70%, no exact decimal given',
+      'Prop firm payouts, account size and the split are not covered in the recap',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-prop-firm-yearly-recap-octavia',
+          title: '2026 yearly trade recap — Octavia Grace (IG reel)',
+          url: 'https://www.instagram.com/reel/DhllEDovDmk/',
+          notes:
+            'Octavia Grace (octavia.trades), 3m, 626 likes. 2026 recap: $235,012.6 total, just under 70% win rate. January ~$30k; February >$14k; March just under $40k; April green with a big red week on the 22nd; May >$15k on selective trades; June rough; July ~$26.7k after a four-day losing streak July 10 to 15; August under $30k; September $23.5k on very light trading; October $32k; November first red month in about two years after down $20k the first week; December 2 red and 2 green days as of the 30th. Her points: win rate is not as important as risk management, trade less is more, the last week of the month is often red, and the July losing streak got into her head. Topstep and Tradezella promo codes in the caption.',
         },
       ],
     },
