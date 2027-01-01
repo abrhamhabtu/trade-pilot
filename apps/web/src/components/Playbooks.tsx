@@ -82,6 +82,7 @@ const CATEGORY_BY_ID: Record<string, string> = {
   'opt-levels-breakout-tsla': 'Breakout',
   'opt-gap-fill-20pct': 'Mean Reversion',
   'prop-firm-yearly-recap-octavia': 'Prop Firm',
+  'orb-two-doors': 'Breakout',
 };
 const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }> = {
   'support-resistance': { dir: 'Long', variant: 0 },
@@ -114,6 +115,7 @@ const CHART_DIR_BY_ID: Record<string, { dir: 'Long' | 'Short'; variant: number }
   'opt-levels-breakout-tsla': { dir: 'Long', variant: 2 },
   'opt-gap-fill-20pct': { dir: 'Long', variant: 1 },
   'prop-firm-yearly-recap-octavia': { dir: 'Long', variant: 0 },
+  'orb-two-doors': { dir: 'Short', variant: 2 },
 };
 const DIFFICULTY_STYLE: Record<string, string> = {
   Beginner: 'bg-tp-green/15 text-tp-green',
@@ -158,6 +160,7 @@ const TAGLINE_BY_ID: Record<string, string> = {
   'opt-levels-breakout-tsla': 'Calls above the level, puts below it',
   'opt-gap-fill-20pct': 'Only 20% of the gap, only in the first 15 minutes',
   'prop-firm-yearly-recap-octavia': '235k in 2026, just under 70% win rate, trade less',
+  'orb-two-doors': 'First hour makes the room, a 30-minute close opens the door',
 };
 
 const RANK_FILTERS = ['All', 'Futures', 'Options', 'Beginner', 'Intermediate', 'Advanced'];
@@ -3643,6 +3646,139 @@ export const tradingStrategies: PlaybookStrategy[] = [
           url: 'https://www.instagram.com/reel/DhllEDovDmk/',
           notes:
             'Octavia Grace (octavia.trades), 3m, 626 likes. 2026 recap: $235,012.6 total, just under 70% win rate. January ~$30k; February >$14k; March just under $40k; April green with a big red week on the 22nd; May >$15k on selective trades; June rough; July ~$26.7k after a four-day losing streak July 10 to 15; August under $30k; September $23.5k on very light trading; October $32k; November first red month in about two years after down $20k the first week; December 2 red and 2 green days as of the 30th. Her points: win rate is not as important as risk management, trade less is more, the last week of the month is often red, and the July losing streak got into her head. Topstep and Tradezella promo codes in the caption.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'orb-two-doors',
+    name: 'Opening Range: Two Doors (caba)',
+    description:
+      'First hour 9:30 to 10:30 New York makes the room: ceiling and floor. A door opens only when a 30-minute candle closes outside it. Inside close or a wick? Wait.',
+    difficulty: 'Beginner',
+    timeframe: '30m',
+    winRate: 60,
+    riskReward: '1:2',
+    marketCondition: 'NQ, first hour then 30-minute closes',
+    overview:
+      'cabatrades explains the opening range as a room with two doors. Watch the first hour, 9:30 to 10:30 New York time. The highest price is the ceiling, the lowest price is the floor; draw a line on both. Those are the two doors. The trick is knowing when a door is really open, because sometimes it only looks open. Price pokes through a line? Not yet. Wait for the 30-minute candle to finish, because only where it ends counts, that is the close. Closed outside the range: the door is open, look that way. Closed back inside: the door is shut, wait. In his example the first 30-minute poke closed back inside, so he waited; the next candle closed outside and he looked for continuation down, and price fell 314 more points that day. He is honest about the limits: the first hour does not tell you which door will open, a candle can close outside and the next can close right back inside, and price often returns to the line even after a close outside. Two real NQ days picked by hand to show both answers, education only, not signals.',
+    glossary: [
+      { term: 'The room', meaning: 'The first hour range, 9:30 to 10:30 New York time.' },
+      { term: 'Ceiling and floor', meaning: 'The highest and lowest price of that first hour. Drawn as two lines: the two doors.' },
+      { term: 'The close', meaning: 'Where the 30-minute candle finishes. Only the close counts, not a poke through the line.' },
+      { term: 'Door open', meaning: 'A 30-minute candle closed outside the range. Look for continuation that way.' },
+      { term: 'Door shut', meaning: 'The candle closed back inside the room. Wait; no trade.' },
+      { term: 'NQ', meaning: 'Nasdaq 100 futures, the market in his examples.' },
+    ],
+    anatomy: [
+      {
+        title: 'Build the room',
+        points: [
+          'Watch the first hour, 9:30 to 10:30 New York time.',
+          'Mark the highest price: the ceiling.',
+          'Mark the lowest price: the floor.',
+        ],
+      },
+      {
+        title: 'Wait for the 30-minute candle to finish',
+        points: [
+          'Price pokes through a line? Not yet.',
+          'Only where the candle ends counts, that is the close.',
+          'Wicks through the line are not the signal.',
+        ],
+      },
+      {
+        title: 'Read the door',
+        points: [
+          'Closed outside the range: door open, look that way.',
+          'Closed back inside: door shut, wait.',
+          'The first hour does not tell you which door will open.',
+        ],
+      },
+      {
+        title: 'Trade it and know the failure mode',
+        points: [
+          'In his example, the open door led to 314 more points down.',
+          'It can fail: a candle can close outside then the next closes right back inside.',
+          'Price often comes back to the line even after a close outside.',
+        ],
+      },
+    ],
+    entryRules: [
+      'Mark the 9:30 to 10:30 New York first hour high (ceiling) and low (floor)',
+      'Wait for a 30-minute candle to close outside the range; the wick does not count',
+      'Closed outside: enter in that direction on the 30-minute close',
+      'Closed inside: wait for the next 30-minute candle; no trade',
+      'Take the trade only after the door is open, not on the poke',
+    ],
+    exitRules: [
+      'The clip does not state a target; in his example the move extended 314 points after the open',
+      'If a subsequent 30-minute candle closes back inside the range, the door shut: exit',
+      'Expect price to come back to the line even after a close outside',
+    ],
+    riskManagement: [
+      'The first hour does not tell you which door will open: wait for the close',
+      'A candle can close outside and the next can close right back inside: it can fail',
+      'Price often returns to the line after a close outside, so do not expect a straight move',
+      'Trade the 30-minute close, not the poke and not the wick',
+      'Education only, two hand-picked NQ days, not signals',
+    ],
+    examples: [
+      {
+        title: 'The door that opened',
+        description: 'His first example day.',
+        setup: 'First hour ceiling and floor drawn at 9:30 to 10:30 New York.',
+        entry: 'First 30-minute candle poked through and closed back inside: wait. Next candle closed outside: door open, look down.',
+        exit: 'Not specified; price fell 314 more points that day.',
+        result: 'A 314 point move in the direction of the open door',
+      },
+      {
+        title: 'The door that stayed shut',
+        description: 'His second example day.',
+        setup: 'Price went out, then closed back inside.',
+        entry: 'No trade: door shut, wait it again.',
+        exit: 'Not applicable.',
+        result: 'Avoided a false break',
+      },
+    ],
+    tips: [
+      'Do not trade the poke; wait for the 30-minute candle to finish',
+      'Only the close counts; a wick through the line means nothing here',
+      'Treat the first hour as the room, not as a prediction of which way it breaks',
+      'Expect a return to the line even after a valid close outside',
+      'Save the routine for 10:30 New York time: that is when the room is set',
+    ],
+    commonMistakes: [
+      'Entering when price pokes through the line before the 30-minute candle closes',
+      'Counting a wick as an open door',
+      'Assuming the first hour tells you the direction',
+      'Expecting the move to run straight without returning to the line',
+      'Ignoring that a candle can close outside and the next can close back inside',
+    ],
+    source: {
+      url: 'https://www.instagram.com/reel/DhaNDfRg2YT/',
+      title: 'cabatrades — opening range: two doors (Instagram reel)',
+    },
+    sourceClaims: [
+      'First hour is 9:30 to 10:30 New York time; highest is the ceiling, lowest is the floor',
+      'Wait for the 30-minute candle to finish; only the close counts',
+      'Closed outside: door open, look that way. Closed inside: door shut, wait',
+      'Example: after the open door, price fell 314 more points that day',
+      'It can fail: a close outside followed by a close back inside; price often returns to the line',
+      'The first hour does not tell you which door will open',
+    ],
+    openQuestions: [
+      'No win rate or target is stated; the winRate shown is a display placeholder, not from the source',
+      'Two hand-picked NQ days are examples, not a backtest',
+    ],
+    seed: {
+      videos: [
+        {
+          id: 'vid-orb-two-doors',
+          title: 'Price builds a room with two doors — caba (IG reel)',
+          url: 'https://www.instagram.com/reel/DhaNDfRg2YT/',
+          notes:
+            'cabatrades (caba), 58s, 23K likes. The opening range as a room with two doors: watch the first hour 9:30 to 10:30 New York, ceiling is the high, floor is the low, draw both lines. Do not trade the poke; wait for the 30-minute candle to finish because only the close counts. Closed outside: door open, look that way. Closed inside: door shut, wait. His example: the first 30-minute candle poked and closed back inside, he waited; the next closed outside and he looked down, price fell 314 more points that day. Caveats in his own caption: it can fail, a candle can close outside and the next can close right back inside, price often returns to the line, and the first hour does not tell you which door will open. Two real NQ days picked by hand, education only.',
         },
       ],
     },
